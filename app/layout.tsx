@@ -26,20 +26,19 @@ export default function RootLayout({
           style={{
             position: "fixed",
             bottom: 8,
-            left: "50%",
-            transform: "translateX(-50%)",
+            left: 8,
             zIndex: 100,
-            padding: "4px 12px",
+            padding: "2px 8px",
             borderRadius: 999,
             background: "#b91c1c",
             color: "#fff",
-            fontSize: 12,
+            fontSize: 11,
             fontWeight: 700,
             whiteSpace: "nowrap",
             pointerEvents: "none",
           }}
         >
-          TEST COPY – not your real data
+          TEST COPY
         </div>
       </body>
     </html>
