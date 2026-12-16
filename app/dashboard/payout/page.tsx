@@ -361,7 +361,7 @@ export default function PayoutsPage() {
         </div>
       </div>
 
-      <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <div className="rounded-[18px] border border-neutral-400 bg-white px-4 py-3">
           <div className="text-[12px] uppercase tracking-wide text-neutral-500">
             Total Payouts

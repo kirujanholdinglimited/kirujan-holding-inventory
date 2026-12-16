@@ -24,3 +24,36 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* ------------------------------------------------------------------
+   Phone screens only (narrower than the `md` breakpoint).
+   Nothing in this block applies to a laptop-sized window.
+   ------------------------------------------------------------------ */
+@media screen and (max-width: 767.98px) {
+  /* Track the visible height as the browser bar shows and hides. */
+  .app-shell main {
+    height: 100dvh;
+  }
+
+  /* Turns off double-tap-to-zoom so a double-tap can act as a double-click.
+     Pinch-to-zoom still works. */
+  .app-shell {
+    touch-action: manipulation;
+  }
+
+  /* Let wide tables scroll inside their card instead of stretching it. */
+  .app-shell main .grid > * {
+    min-width: 0;
+  }
+
+  /* Pop-ups: use the whole screen width and stay inside the visible height. */
+  .app-shell main .fixed.inset-0:not(.phone-menu) {
+    padding: 0.5rem;
+  }
+
+  .app-shell main .fixed.inset-0:not(.phone-menu) > * {
+    max-height: calc(100dvh - 1rem);
+    margin-block: 0;
+    overflow-y: auto;
+  }
+}

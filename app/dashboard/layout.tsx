@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { supabase } from "../../lib/supabase";
+import PhoneMenu from "../../components/PhoneMenu";
+import DoubleTap from "../../components/DoubleTap";
 
 const TAX_YEAR_STORAGE_KEY = "dashboard_selected_fy_v1";
 const TAX_YEAR_OPTIONS_STORAGE_KEY = "dashboard_tax_year_options_v1";
@@ -260,7 +262,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const title = pageTitleFromPath(pathname);
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-neutral-100 text-neutral-900">
+    <div className="app-shell min-h-screen overflow-x-hidden bg-neutral-100 text-neutral-900">
+      <DoubleTap />
       <div className="flex min-h-screen min-w-0">
         <aside
           className={[
@@ -345,6 +348,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               onMouseDown={() => taxYearDropdownOpen && setTaxYearDropdownOpen(false)}
             >
               <div className="flex items-center gap-3">
+                <PhoneMenu pathname={pathname} onSignOut={signOut} />
                 {!sidebarOpen && (
                   <button
                     onClick={() => handleSetSidebarOpen(true)}
@@ -361,13 +365,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
 
               <div className="relative" onMouseDown={(e) => e.stopPropagation()}>
-                <div className="flex items-center gap-2 rounded-2xl border bg-neutral-50 px-3 py-2 shadow-sm">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Tax Year</span>
+                <div className="flex items-center gap-2 md:rounded-2xl md:border md:bg-neutral-50 md:px-3 md:py-2 md:shadow-sm">
+                  <span className="hidden text-xs font-semibold uppercase tracking-wide text-neutral-500 md:inline">Tax Year</span>
 
                   <button
                     type="button"
                     onClick={() => setTaxYearDropdownOpen((prev) => !prev)}
-                    className="min-w-[150px] rounded-xl border bg-white px-3 py-2 text-left text-sm font-semibold text-neutral-900 shadow-sm hover:bg-neutral-50"
+                    className="min-w-[120px] md:min-w-[150px] rounded-xl border bg-white px-3 py-2 text-left text-sm font-semibold text-neutral-900 shadow-sm hover:bg-neutral-50"
                   >
                     <div className="flex items-center justify-between gap-3">
                       <span>{taxYear}</span>
@@ -415,7 +419,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </header>
 
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-            <div className="w-full min-w-0 px-6 py-8">{children}</div>
+            <div className="w-full min-w-0 px-3 py-4 md:px-6 md:py-8">{children}</div>
           </div>
         </main>
       </div>

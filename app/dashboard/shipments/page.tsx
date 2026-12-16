@@ -575,7 +575,7 @@ export default function ShipmentsPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <div className="rounded-2xl border bg-white p-4 shadow-sm">
           <div className="text-xs uppercase tracking-wide text-neutral-500">Boxes</div>
           <div className="mt-1 text-lg font-semibold text-neutral-900">{shipmentTotals.boxes}</div>
