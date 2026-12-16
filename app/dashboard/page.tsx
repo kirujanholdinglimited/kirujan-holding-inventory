@@ -15,6 +15,7 @@ import {
   YAxis,
 } from "recharts";
 import { supabase } from "@/lib/supabase";
+import QuantityInput from "../../components/QuantityInput";
 
 const SUPABASE_PAGE_SIZE = 1000;
 
@@ -3635,6 +3636,8 @@ export default function DashboardPage() {
     setEditError(null);
 
     try {
+      if (!eQty || eQty <= 0) return setEditError("Quantity must be at least 1.");
+
       const newDelivery = toNullDate(eDeliveryDate);
       let nextStatus = String(selectedPurchase.status ?? "awaiting_delivery");
       if (newDelivery && nextStatus === "awaiting_delivery") nextStatus = "processing";
@@ -7686,11 +7689,10 @@ const exportSystemKpiHistoryPdf = () => {
                 <div className="mt-3 grid gap-3 md:grid-cols-5">
                   <div>
                     <div className={fieldLabel()}>Quantity *</div>
-                    <input
+                    <QuantityInput
                       className={inputClass()}
-                      inputMode="numeric"
-                      value={String(eQty)}
-                      onChange={(e) => setEQty(Math.max(1, Math.floor(Number(e.target.value || 1))))}
+                      value={eQty}
+                      onChange={setEQty}
                     />
                   </div>
 
@@ -7969,12 +7971,10 @@ const exportSystemKpiHistoryPdf = () => {
 
                   <div className="sm:col-span-2">
                     <div className={fieldLabel()}>Quantity</div>
-                    <input
+                    <QuantityInput
                       className={inputClass()}
-                      type="number"
-                      min={1}
                       value={eQty}
-                      onChange={(e) => setEQty(Math.max(1, Number(e.target.value) || 1))}
+                      onChange={setEQty}
                     />
                   </div>
 

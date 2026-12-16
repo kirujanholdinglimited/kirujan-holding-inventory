@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
+import QuantityInput from "../../../components/QuantityInput";
 
 
 type StatusKey =
@@ -8423,13 +8424,10 @@ async function confirmSold() {
                   <div className="grid gap-3 sm:grid-cols-5">
                     <div>
                       <div className={fieldLabel()}>Quantity *</div>
-                      <input
+                      <QuantityInput
                         className={inputClass()}
-                        type="number"
-                        min={1}
-                        step={1}
                         value={qty}
-                        onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
+                        onChange={setQty}
                       />
                     </div>
 
@@ -8841,12 +8839,10 @@ async function confirmSold() {
                               <div className="mb-1 h-8 flex items-center">
                                 <div className={fieldLabel()}>Quantity</div>
                               </div>
-                              <input
+                              <QuantityInput
                                 className={inputClass()}
-                                type="number"
-                                min={1}
                                 value={eQty}
-                                onChange={(e) => setEQty(Math.max(1, Number(e.target.value) || 1))}
+                                onChange={setEQty}
                               />
                             </div>
 
@@ -9075,12 +9071,10 @@ async function confirmSold() {
                       <div className="grid gap-3 sm:grid-cols-5">
                         <div>
                           <div className={fieldLabel()}>Quantity</div>
-                          <input
+                          <QuantityInput
                             className={inputClass()}
-                            type="number"
-                            min={1}
                             value={eQty}
-                            onChange={(e) => setEQty(Math.max(1, Number(e.target.value) || 1))}
+                            onChange={setEQty}
                           />
                         </div>
 
