@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/dashboard",
-    name: "KHL Tracker",
-    short_name: "KHL Tracker",
+    name: "KHL Test",
+    short_name: "KHL Test",
     description: "Stock, sales and accounts for Kirujan Holding Limited",
     start_url: "/dashboard",
     scope: "/",

@@ -1,14 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+// TEST BRANCH ONLY - DO NOT MERGE.
+// Always uses the "KHL Tracker Testing" database, whatever Vercel is set to,
+// so nothing done here can reach the real records. The key is a publishable
+// (browser) key; the database itself only opens for the owner's login.
+const supabaseUrl = "https://hkcgdzlpmgjpwuooyqyf.supabase.co";
+const supabaseKey = "sb_publishable_NalaG87we_o3y2rtRsgX6A_BV9amhsJ";
 
-if (!supabaseUrl) {
-  throw new Error("Missing NEXT_PUBLIC_SUPABASE_URL");
-}
-
-if (!supabaseAnonKey) {
-  throw new Error("Missing NEXT_PUBLIC_SUPABASE_ANON_KEY");
-}
-
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+export const supabase = createClient(supabaseUrl, supabaseKey);
