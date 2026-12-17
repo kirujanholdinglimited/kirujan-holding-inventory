@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 import QuantityInput from "../../../components/QuantityInput";
+import CameraScan, { sendAsScanner } from "../../../components/CameraScan";
 
 
 type StatusKey =
@@ -7097,6 +7098,11 @@ async function confirmSold() {
                   <div className="mt-1 text-xs text-neutral-600">
                     Current box: <b>{currentBoxNo ?? "-"}</b>
                   </div>
+                  {finaliseStep === 1 ? (
+                    <div className="mt-3 md:hidden">
+                      <CameraScan title="Scan item in box" label="Scan item" onScan={sendAsScanner} />
+                    </div>
+                  ) : null}
                 </div>
                 <button
                   type="button"
@@ -7278,6 +7284,9 @@ async function confirmSold() {
                           onChange={(e) => setBoxTrackingNo(e.target.value)}
                           placeholder="Required"
                         />
+                        <div className="mt-2 md:hidden">
+                          <CameraScan title="Scan tracking number" label="Scan tracking" onScan={setBoxTrackingNo} />
+                        </div>
                       </div>
 
                       <div>
@@ -8279,6 +8288,9 @@ async function confirmSold() {
                   value={productQuery}
                   onChange={(e) => setProductQuery(e.target.value)}
                 />
+                <div className="mt-2 md:hidden">
+                  <CameraScan title="Scan product" label="Scan product" onScan={setProductQuery} />
+                </div>
 
                 <div className="mt-3 space-y-2">
                   {productMatches.map((p) => {
@@ -9145,6 +9157,14 @@ async function confirmSold() {
         </div>
       ) : null}
 
+      {status === "awaiting_delivery" || status === "processing" ? (
+        <CameraScan
+          floating
+          title={status === "awaiting_delivery" ? "Scan tracking number" : "Scan item or box label"}
+          onScan={sendAsScanner}
+        />
+      ) : null}
+
       {addCatalogOpen ? (
         <div className={modalBackdrop()} onMouseDown={() => setAddCatalogOpen(false)}>
           <div
@@ -9238,6 +9258,9 @@ async function confirmSold() {
                       }}
                       placeholder="e.g. 5010991234567"
                     />
+                    <div className="mt-2 md:hidden">
+                      <CameraScan title="Scan barcode" onScan={setCatBarcode} />
+                    </div>
                   </div>
 
                   <div>
@@ -9254,6 +9277,9 @@ async function confirmSold() {
                       }}
                       placeholder="e.g. X001ABC123"
                     />
+                    <div className="mt-2 md:hidden">
+                      <CameraScan title="Scan Amazon barcode" onScan={setCatAmazonBarcode} />
+                    </div>
                   </div>
                 </div>
 

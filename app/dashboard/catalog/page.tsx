@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../../lib/supabase";
+import CameraScan from "../../../components/CameraScan";
 import { fetchAllRows } from "../../../lib/fetchAllRows";
 
 type ProductRow = {
@@ -550,6 +551,9 @@ export default function CatalogPage() {
                   className="mt-1 w-full rounded-xl border bg-white px-3 py-2 text-sm"
                   placeholder="e.g. 5010991234567"
                 />
+                <div className="mt-2 md:hidden">
+                  <CameraScan title="Scan barcode" onScan={setCreateBarcode} />
+                </div>
               </div>
 
               <div className="w-full">
@@ -564,6 +568,9 @@ export default function CatalogPage() {
                   className="mt-1 w-full rounded-xl border bg-white px-3 py-2 text-sm"
                   placeholder="e.g. X001ABC123"
                 />
+                <div className="mt-2 md:hidden">
+                  <CameraScan title="Scan Amazon barcode" onScan={setCreateAmazonBarcode} />
+                </div>
               </div>
             </div>
           </div>
@@ -658,6 +665,9 @@ export default function CatalogPage() {
                   className="mt-1 w-full rounded-xl border bg-white px-3 py-2 text-sm"
                   placeholder="e.g. 5010991234567"
                 />
+                <div className="mt-2 md:hidden">
+                  <CameraScan title="Scan barcode" onScan={setEditBarcode} />
+                </div>
               </div>
 
               <div className="w-full">
@@ -672,6 +682,9 @@ export default function CatalogPage() {
                   className="mt-1 w-full rounded-xl border bg-white px-3 py-2 text-sm"
                   placeholder="e.g. X001ABC123"
                 />
+                <div className="mt-2 md:hidden">
+                  <CameraScan title="Scan Amazon barcode" onScan={setEditAmazonBarcode} />
+                </div>
               </div>
             </div>
           </div>
