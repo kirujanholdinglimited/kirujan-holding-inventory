@@ -7,6 +7,7 @@ import { supabase } from "../../lib/supabase";
 import PhoneMenu from "../../components/PhoneMenu";
 import DoubleTap from "../../components/DoubleTap";
 import ClearZeroOnTap from "../../components/ClearZeroOnTap";
+import ShowFormErrors from "../../components/ShowFormErrors";
 
 const TAX_YEAR_STORAGE_KEY = "dashboard_selected_fy_v1";
 const TAX_YEAR_OPTIONS_STORAGE_KEY = "dashboard_tax_year_options_v1";
@@ -266,6 +267,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <div className="app-shell min-h-screen overflow-x-hidden bg-neutral-100 text-neutral-900">
       <DoubleTap />
       <ClearZeroOnTap />
+      <ShowFormErrors />
       <div className="flex min-h-screen min-w-0">
         <aside
           className={[
