@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../../lib/supabase";
+import AmazonOrderDetails from "../../../components/AmazonOrderDetails";
 
 type Product = {
   asin: string;
@@ -1313,6 +1314,8 @@ export default function SalesPage() {
                   </div>
                 </div>
               </div>
+
+              <AmazonOrderDetails purchaseId={selected.id} />
 
               <div className="rounded-xl border p-4">
                 <div className="mb-3 text-sm font-semibold text-neutral-900">

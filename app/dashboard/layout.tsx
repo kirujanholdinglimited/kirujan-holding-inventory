@@ -49,6 +49,7 @@ function pageTitleFromPath(path: string) {
   if (path === "/dashboard") return "Dashboard";
   if (path.startsWith("/dashboard/inventory")) return "Inventory";
   if (path.startsWith("/dashboard/sales")) return "Sales";
+  if (path.startsWith("/dashboard/amazon")) return "Amazon Orders";
   if (path.startsWith("/dashboard/expenses")) return "Expenses";
   if (path.startsWith("/dashboard/shipments")) return "Shipments";
   if (path.startsWith("/dashboard/reports")) return "Reports";
@@ -76,6 +77,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [taxYearOptions, setTaxYearOptions] = useState<string[]>(defaultTaxYearOptions);
   const [taxYearDropdownOpen, setTaxYearDropdownOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [amazonWaiting, setAmazonWaiting] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from("amazon_order_items")
+      .select("order_item_id", { count: "exact", head: true })
+      .eq("state", "needs_review")
+      .then(({ count }) => {
+        if (!cancelled) setAmazonWaiting(count ?? 0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname]);
 
   useEffect(() => {
     let cancelled = false;
@@ -301,6 +317,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
                 <Link className={navClass(pathname.startsWith("/dashboard/sales"))} href="/dashboard/sales">
                   Sales
+                </Link>
+
+                <Link className={navClass(pathname.startsWith("/dashboard/amazon"))} href="/dashboard/amazon">
+                  Amazon Orders{amazonWaiting > 0 ? ` (${amazonWaiting})` : ""}
                 </Link>
 
                 <Link className={navClass(pathname.startsWith("/dashboard/expenses"))} href="/dashboard/expenses">

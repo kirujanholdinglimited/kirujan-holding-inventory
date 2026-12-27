@@ -1,0 +1,242 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { supabase } from "../../../lib/supabase";
+
+type Item = {
+  order_item_id: string;
+  amazon_order_id: string;
+  asin: string;
+  title: string | null;
+  quantity: number;
+  ordered_at: string;
+  state: string;
+  review_reason: string | null;
+  sale_total: number | null;
+  payout: number | null;
+  refund_cost: number | null;
+  refund_date: string | null;
+  return_action: string | null;
+};
+type Unit = { order_item_id: string; purchase_id: string | null };
+type Purchase = { id: string; item_no: number };
+type Product = { id: string; asin: string; brand: string; product_name: string; product_code: number };
+type Action = "back_on_sale" | "damaged" | "lost" | "sorted" | "undo_sorted" | "link" | "retry";
+
+const ACTION_LABEL: Record<string, string> = {
+  back_on_sale: "Back on sale",
+  damaged: "Written off as damaged",
+  lost: "Written off as lost",
+  by_hand: "Sorted by you",
+};
+
+const money = (n: number | null) => (n == null ? "-" : `£${Number(n).toFixed(2)}`);
+const day = (d: string | null) => (d ? d.slice(0, 10) : "-");
+const btn = "min-h-11 rounded-xl border bg-white px-4 py-2 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50";
+
+export default function AmazonOrdersPage() {
+  const [items, setItems] = useState<Item[]>([]);
+  const [done, setDone] = useState<Item[]>([]);
+  const [itemNos, setItemNos] = useState<Record<string, string>>({});
+  const [products, setProducts] = useState<Product[]>([]);
+  const [linkChoice, setLinkChoice] = useState<Record<string, string>>({});
+  const [lastRun, setLastRun] = useState<string | null>(null);
+  const [notSetUp, setNotSetUp] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const cols =
+      "order_item_id, amazon_order_id, asin, title, quantity, ordered_at, state, review_reason, sale_total, payout, refund_cost, refund_date, return_action";
+    const [review, handled, state, catalogue] = await Promise.all([
+      supabase.from("amazon_order_items").select(cols).eq("state", "needs_review").order("ordered_at", { ascending: false }),
+      supabase.from("amazon_order_items").select(cols).not("return_action", "is", null).order("updated_at", { ascending: false }).limit(20),
+      supabase.from("amazon_sync_state").select("last_run_at").eq("id", 1).maybeSingle(),
+      supabase.from("products").select("id, asin, brand, product_name, product_code").order("product_name").limit(1000),
+    ]);
+
+    if (review.error) {
+      // The sync tables only exist once the sync has been installed.
+      if (review.error.code === "PGRST205" || review.error.code === "42P01") setNotSetUp(true);
+      else setError(review.error.message);
+      setLoading(false);
+      return;
+    }
+
+    const all = [...((review.data ?? []) as Item[]), ...((handled.data ?? []) as Item[])];
+    const nos: Record<string, string> = {};
+    if (all.length > 0) {
+      const { data: units } = await supabase
+        .from("amazon_order_units")
+        .select("order_item_id, purchase_id")
+        .in("order_item_id", all.map((i) => i.order_item_id));
+      const ids = Array.from(new Set(((units ?? []) as Unit[]).map((u) => u.purchase_id).filter((v): v is string => Boolean(v))));
+      if (ids.length > 0) {
+        const { data: rows } = await supabase.from("purchases").select("id, item_no").in("id", ids);
+        const byId = new Map(((rows ?? []) as Purchase[]).map((r) => [r.id, r.item_no]));
+        for (const u of (units ?? []) as Unit[]) {
+          const no = u.purchase_id ? byId.get(u.purchase_id) : undefined;
+          if (no == null) continue;
+          const parts = (nos[u.order_item_id] ?? "").split(", ").filter(Boolean);
+          if (!parts.includes(String(no))) nos[u.order_item_id] = [...parts, String(no)].join(", ");
+        }
+      }
+    }
+
+    setItems((review.data ?? []) as Item[]);
+    setDone((handled.data ?? []) as Item[]);
+    setItemNos(nos);
+    setLastRun(state.data?.last_run_at ?? null);
+    setProducts((catalogue.data ?? []) as Product[]);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- first load
+    void load();
+  }, [load]);
+
+  async function act(item: Item | null, action: Action) {
+    const name = item ? `${item.title?.slice(0, 60) ?? item.asin}` : "";
+    const question: Partial<Record<Action, string>> = {
+      back_on_sale: `Put this back on sale?\n\n${name}\n\nThe sale comes off your totals and the ${money(item?.refund_cost ?? null)} return cost is added.`,
+      damaged: `Write this off as damaged?\n\n${name}\n\nThe sale comes off your totals, the ${money(item?.refund_cost ?? null)} return cost is added and the item moves to damaged.`,
+      lost: `Write this off as lost?\n\n${name}\n\nThe sale comes off your totals, the ${money(item?.refund_cost ?? null)} return cost is added and the item moves to damaged.`,
+      sorted: `Mark this order as sorted?\n\n${name}\n\nThis only clears it from the list. It does not change your stock or sales.`,
+    };
+    if (question[action] && !window.confirm(question[action])) return;
+
+    setBusy(item?.order_item_id ?? "all");
+    setError(null);
+    setNotice(null);
+    const { error: rpcError } = await supabase.rpc("amazon_page_action", {
+      p_order_item: item?.order_item_id ?? "",
+      p_action: action,
+      p_product: action === "link" && item ? linkChoice[item.order_item_id] || null : null,
+    });
+    if (rpcError) setError(rpcError.message);
+    else setNotice(action === "retry" ? "Checked again." : "Saved. Your dashboard totals now include this.");
+    await load();
+    setBusy(null);
+  }
+
+  const refunds = useMemo(() => items.filter((i) => i.refund_cost != null), [items]);
+  const others = useMemo(() => items.filter((i) => i.refund_cost == null), [items]);
+
+  if (notSetUp) {
+    return (
+      <div className="rounded-2xl border bg-white p-6">
+        <h1 className="text-lg font-semibold">Amazon Orders</h1>
+        <p className="mt-2 text-sm text-neutral-700">The Amazon sync isn&apos;t switched on yet.</p>
+      </div>
+    );
+  }
+
+  const card = (item: Item) => {
+    const isRefund = item.refund_cost != null;
+    const notInCatalogue = item.review_reason === "ASIN is not in your catalogue";
+    const working = busy !== null;
+    return (
+      <li key={item.order_item_id} className="rounded-2xl border bg-white p-4">
+        <div className="text-sm font-semibold text-neutral-900">{item.title ?? item.asin}</div>
+        <div className="mt-2 grid gap-x-6 gap-y-1 text-sm text-neutral-700 sm:grid-cols-2 xl:grid-cols-3">
+          <div><b>Order:</b> <span className="break-all">{item.amazon_order_id}</span></div>
+          <div><b>Ordered:</b> {day(item.ordered_at)}</div>
+          <div><b>Sold for:</b> {money(item.sale_total)}{item.quantity > 1 ? ` (${item.quantity} items)` : ""}</div>
+          <div><b>ASIN:</b> {item.asin}</div>
+          {itemNos[item.order_item_id] ? <div><b>Item ID:</b> {itemNos[item.order_item_id]}</div> : null}
+          {isRefund ? <div><b>Refunded:</b> {day(item.refund_date)}, cost you {money(item.refund_cost)}</div> : null}
+        </div>
+        <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">{item.review_reason}</p>
+
+        {notInCatalogue ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <select
+              aria-label="Product this order belongs to"
+              className="min-h-11 min-w-0 max-w-full flex-1 rounded-xl border bg-white px-3 text-sm"
+              value={linkChoice[item.order_item_id] ?? ""}
+              onChange={(e) => setLinkChoice((prev) => ({ ...prev, [item.order_item_id]: e.target.value }))}
+            >
+              <option value="">Same as a product I already have...</option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>{p.brand} {p.product_name} ({p.asin})</option>
+              ))}
+            </select>
+            <button type="button" className={btn} disabled={working || !linkChoice[item.order_item_id]} onClick={() => act(item, "link")}>Link</button>
+          </div>
+        ) : null}
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          {isRefund ? (
+            <>
+              <button type="button" className={btn} disabled={working} onClick={() => act(item, "back_on_sale")}>Back on sale</button>
+              <button type="button" className={btn} disabled={working} onClick={() => act(item, "damaged")}>Damaged</button>
+              <button type="button" className={btn} disabled={working} onClick={() => act(item, "lost")}>Lost</button>
+            </>
+          ) : (
+            <button type="button" className={btn} disabled={working} onClick={() => act(item, "sorted")}>I&apos;ve sorted this</button>
+          )}
+        </div>
+      </li>
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold text-neutral-900">Amazon Orders</h1>
+          <p className="text-sm text-neutral-600">
+            {loading ? "Loading..." : items.length === 0 ? "Nothing needs you right now." : `${items.length} ${items.length === 1 ? "order needs" : "orders need"} you.`}
+            {lastRun ? ` Last checked Amazon: ${new Date(lastRun).toLocaleString("en-GB", { timeZone: "Europe/London", dateStyle: "medium", timeStyle: "short" })}.` : ""}
+          </p>
+        </div>
+        <button type="button" className={btn} disabled={busy !== null || loading} onClick={() => act(null, "retry")}>
+          {busy === "all" ? "Checking..." : "Try matching again"}
+        </button>
+      </div>
+
+      {error ? <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div> : null}
+      {notice ? <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div> : null}
+
+      {refunds.length > 0 ? (
+        <section>
+          <h2 className="mb-1 text-sm font-semibold text-neutral-900">Refunded: what happened to the item?</h2>
+          <p className="mb-3 text-sm text-neutral-600">Until you choose, it still counts as sold.</p>
+          <ul className="space-y-3">{refunds.map(card)}</ul>
+        </section>
+      ) : null}
+
+      {others.length > 0 ? (
+        <section>
+          <h2 className="mb-3 text-sm font-semibold text-neutral-900">Not sure: please check</h2>
+          <ul className="space-y-3">{others.map(card)}</ul>
+        </section>
+      ) : null}
+
+      {done.length > 0 ? (
+        <section>
+          <h2 className="mb-3 text-sm font-semibold text-neutral-900">Recently sorted</h2>
+          <ul className="divide-y rounded-2xl border bg-white">
+            {done.map((item) => (
+              <li key={item.order_item_id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                <div className="min-w-0">
+                  <div className="font-medium text-neutral-900">{item.title ?? item.asin}</div>
+                  <div className="text-neutral-600">
+                    {item.amazon_order_id} · {ACTION_LABEL[item.return_action ?? ""] ?? item.return_action}
+                    {itemNos[item.order_item_id] ? ` · Item ${itemNos[item.order_item_id]}` : ""}
+                  </div>
+                </div>
+                {item.return_action === "by_hand" && item.review_reason?.startsWith("Sorted by you:") ? (
+                  <button type="button" className={btn} disabled={busy !== null} onClick={() => act(item, "undo_sorted")}>Undo</button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}

@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
+import AmazonOrderDetails from "../../../components/AmazonOrderDetails";
 
 
 type StatusKey =
@@ -7788,6 +7789,8 @@ async function confirmSold() {
                   </div>
                 </div>
               </div>
+
+              <AmazonOrderDetails purchaseId={soldTargetId} />
 
               <div className="rounded-2xl border p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
