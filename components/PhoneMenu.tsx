@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/dashboard/catalog", label: "Catalog" },
   { href: "/dashboard/inventory", label: "Inventory" },
   { href: "/dashboard/sales", label: "Sales" },
+  { href: "/dashboard/amazon", label: "Amazon Orders" },
   { href: "/dashboard/expenses", label: "Expenses" },
   { href: "/dashboard/finance", label: "Finance" },
   { href: "/dashboard/shipments", label: "Shipments" },
@@ -17,7 +18,15 @@ const LINKS = [
 ];
 
 /** Phone-only menu. Hidden from the `md` breakpoint up, where the sidebar is used. */
-export default function PhoneMenu({ pathname, onSignOut }: { pathname: string; onSignOut: () => void }) {
+export default function PhoneMenu({
+  pathname,
+  onSignOut,
+  amazonWaiting = 0,
+}: {
+  pathname: string;
+  onSignOut: () => void;
+  amazonWaiting?: number;
+}) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -69,6 +78,7 @@ export default function PhoneMenu({ pathname, onSignOut }: { pathname: string; o
                   ].join(" ")}
                 >
                   {label}
+                  {href === "/dashboard/amazon" && amazonWaiting > 0 ? ` (${amazonWaiting})` : ""}
                 </Link>
               ))}
             </div>

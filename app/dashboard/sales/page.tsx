@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../../lib/supabase";
+import AmazonOrderDetails from "../../../components/AmazonOrderDetails";
 
 type Product = {
   asin: string;
@@ -28,6 +29,9 @@ type Row = {
   total_cost: number | null;
 
   misc_fees: number | null;
+  return_shipping_fee: number | null;
+  fbm_shipping_fee: number | null;
+  write_off_fee: number | null;
   amazon_fees: number | null;
 
   sold_amount: number | null;
@@ -476,6 +480,9 @@ export default function SalesPage() {
         tax_amount,
         total_cost,
         misc_fees,
+        return_shipping_fee,
+        fbm_shipping_fee,
+        write_off_fee,
         amazon_fees,
         sold_amount,
         amazon_payout,
@@ -751,14 +758,22 @@ export default function SalesPage() {
     const shipping = toNumber(selected.shipping_cost);
     const shipToAmazon = getAmazonInboundPerItem(selected);
 
+    const otherCosts =
+      shipToAmazon +
+      miscFees +
+      toNumber(selected.return_shipping_fee) +
+      toNumber(selected.fbm_shipping_fee) +
+      toNumber(selected.write_off_fee);
+
     const baseCost =
-      toNumber(selected.total_cost) > 0
-        ? toNumber(selected.total_cost) + shipToAmazon + miscFees
-        : unitCost * qty + tax + shipping + shipToAmazon + miscFees;
+      (toNumber(selected.total_cost) > 0
+        ? toNumber(selected.total_cost)
+        : unitCost * qty + tax + shipping) + otherCosts;
 
     const amazonPayout = soldAmount - amazonFees;
-    const profitLoss = soldAmount - (baseCost + amazonFees);
-    const roi = baseCost > 0 ? (profitLoss / baseCost) * 100 : 0;
+    const totalCost = baseCost + amazonFees;
+    const profitLoss = soldAmount - totalCost;
+    const roi = totalCost > 0 ? (profitLoss / totalCost) * 100 : 0;
 
     setSaving(true);
 
@@ -1299,6 +1314,8 @@ export default function SalesPage() {
                   </div>
                 </div>
               </div>
+
+              <AmazonOrderDetails purchaseId={selected.id} />
 
               <div className="rounded-xl border p-4">
                 <div className="mb-3 text-sm font-semibold text-neutral-900">

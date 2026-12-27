@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 import QuantityInput from "../../../components/QuantityInput";
 import CameraScan, { sendAsScanner } from "../../../components/CameraScan";
+import AmazonOrderDetails from "../../../components/AmazonOrderDetails";
 
 
 type StatusKey =
@@ -4470,9 +4471,7 @@ async function confirmSold() {
         : newFbmShippingFee)
     : existingFbmShipping;
 
-  const productCost = Number(soldTargetRow?.unit_cost ?? 0);
-  const taxCost = Number(soldTargetRow?.tax_amount ?? 0);
-  const shippingCost = Number(soldTargetRow?.shipping_cost ?? 0);
+  const { discountedUnitCost: productCost, taxCost, shippingCost } = getDiscountedCostParts(soldTargetRow);
   const amazonInbound = soldCostBreakdown.amazonInboundPerItem;
 
   const baseCostExAmazonFees =
@@ -4481,6 +4480,7 @@ async function confirmSold() {
     shippingCost +
     amazonInbound +
     nextMisc +
+    getWriteOffFee(soldTargetRow) +
     existingReturnShip +
     nextFbmShipping;
 
@@ -4845,14 +4845,8 @@ async function confirmSold() {
               ? Math.max(0, eUnit - (eUnit * (eDiscVal || 0)) / 100) * eQty + (eTax || 0) + (eShip || 0)
               : Math.max(0, eUnit * eQty + (eTax || 0) + (eShip || 0) - (eDiscVal || 0)),
           tax_year: computeUkTaxYear(ePurchaseDate),
-          write_off_reason:
-            nextStatus == "written_off" ? selectedPurchase.write_off_reason : null,
-          write_off_date:
-            nextStatus == "written_off" ? selectedPurchase.write_off_date : null,
-          write_off_fee:
-            nextStatus == "written_off" ? selectedPurchase.write_off_fee ?? 0 : 0,
-          last_write_off_cost:
-            nextStatus == "written_off" ? selectedPurchase.last_write_off_cost ?? 0 : 0,
+          // write_off_* is left out on purpose: items Amazon sent back keep their
+          // removal fee and its date there after they go back on sale.
           return_reason:
             nextStatus === "awaiting_refund" || nextStatus === "refunded"
               ? selectedPurchase.return_reason
@@ -7805,6 +7799,8 @@ async function confirmSold() {
                   </div>
                 </div>
               </div>
+
+              <AmazonOrderDetails purchaseId={soldTargetId} />
 
               <div className="rounded-2xl border p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
