@@ -21,10 +21,11 @@ type Item = {
 type Unit = { order_item_id: string; purchase_id: string | null };
 type Purchase = { id: string; item_no: number };
 type Product = { id: string; asin: string; brand: string; product_name: string; product_code: number };
-type Action = "back_on_sale" | "damaged" | "lost" | "sorted" | "undo_sorted" | "link" | "retry";
+type Action = "back_on_sale" | "returned_to_me" | "damaged" | "lost" | "sorted" | "undo_sorted" | "link" | "retry";
 
 const ACTION_LABEL: Record<string, string> = {
   back_on_sale: "Back on sale",
+  returned_to_me: "Returned to you",
   damaged: "Written off as damaged",
   lost: "Written off as lost",
   by_hand: "Sorted by you",
@@ -102,6 +103,7 @@ export default function AmazonOrdersPage() {
     const name = item ? `${item.title?.slice(0, 60) ?? item.asin}` : "";
     const question: Partial<Record<Action, string>> = {
       back_on_sale: `Put this back on sale?\n\n${name}\n\nThe sale comes off your totals and the ${money(item?.refund_cost ?? null)} return cost is added.`,
+      returned_to_me: `Did Amazon send this back to you?\n\n${name}\n\nThe sale comes off your totals, the ${money(item?.refund_cost ?? null)} return cost is added and the item moves to Processing, ready for a new box.`,
       damaged: `Write this off as damaged?\n\n${name}\n\nThe sale comes off your totals, the ${money(item?.refund_cost ?? null)} return cost is added and the item moves to damaged.`,
       lost: `Write this off as lost?\n\n${name}\n\nThe sale comes off your totals, the ${money(item?.refund_cost ?? null)} return cost is added and the item moves to damaged.`,
       sorted: `Mark this order as sorted?\n\n${name}\n\nThis only clears it from the list. It does not change your stock or sales.`,
@@ -172,8 +174,9 @@ export default function AmazonOrdersPage() {
           {isRefund ? (
             <>
               <button type="button" className={btn} disabled={working} onClick={() => act(item, "back_on_sale")}>Back on sale</button>
-              <button type="button" className={btn} disabled={working} onClick={() => act(item, "damaged")}>Damaged</button>
-              <button type="button" className={btn} disabled={working} onClick={() => act(item, "lost")}>Lost</button>
+              <button type="button" className={btn} disabled={working} onClick={() => act(item, "returned_to_me")}>Returned to me</button>
+              <button type="button" className={btn} disabled={working} onClick={() => act(item, "damaged")}>Write off: damaged</button>
+              <button type="button" className={btn} disabled={working} onClick={() => act(item, "lost")}>Write off: lost</button>
             </>
           ) : (
             <button type="button" className={btn} disabled={working} onClick={() => act(item, "sorted")}>I&apos;ve sorted this</button>
