@@ -18,6 +18,14 @@ type Item = {
   refund_date: string | null;
   return_action: string | null;
 };
+type LostPayment = {
+  event_key: string;
+  asin: string;
+  net_amount: number;
+  first_shown_at: string;
+  review_reason: string;
+  sorted_at: string | null;
+};
 type Unit = { order_item_id: string; purchase_id: string | null };
 type Purchase = { id: string; item_no: number };
 type Product = { id: string; asin: string; brand: string; product_name: string; product_code: number };
@@ -38,6 +46,7 @@ const btn = "min-h-11 rounded-xl border bg-white px-4 py-2 text-sm font-medium h
 export default function AmazonOrdersPage() {
   const [items, setItems] = useState<Item[]>([]);
   const [done, setDone] = useState<Item[]>([]);
+  const [lost, setLost] = useState<LostPayment[]>([]);
   const [itemNos, setItemNos] = useState<Record<string, string>>({});
   const [products, setProducts] = useState<Product[]>([]);
   const [linkChoice, setLinkChoice] = useState<Record<string, string>>({});
@@ -51,11 +60,18 @@ export default function AmazonOrdersPage() {
   const load = useCallback(async () => {
     const cols =
       "order_item_id, amazon_order_id, asin, title, quantity, ordered_at, state, review_reason, sale_total, payout, refund_cost, refund_date, return_action";
-    const [review, handled, state, catalogue] = await Promise.all([
+    const [review, handled, state, catalogue, payments] = await Promise.all([
       supabase.from("amazon_order_items").select(cols).eq("state", "needs_review").order("ordered_at", { ascending: false }),
       supabase.from("amazon_order_items").select(cols).not("return_action", "is", null).order("updated_at", { ascending: false }).limit(20),
       supabase.from("amazon_sync_state").select("last_run_at").eq("id", 1).maybeSingle(),
       supabase.from("products").select("id, asin, brand, product_name, product_code").order("product_name").limit(1000),
+      supabase
+        .from("amazon_finance_events")
+        .select("event_key, asin, net_amount, first_shown_at, review_reason, sorted_at")
+        .eq("kind", "reimbursement")
+        .is("applied_to", null)
+        .not("review_reason", "is", null)
+        .order("first_shown_at", { ascending: false }),
     ]);
 
     if (review.error) {
@@ -89,6 +105,8 @@ export default function AmazonOrdersPage() {
     setItems((review.data ?? []) as Item[]);
     setDone((handled.data ?? []) as Item[]);
     setItemNos(nos);
+    if (payments.error) setError(payments.error.message);
+    setLost((payments.data ?? []) as LostPayment[]);
     setLastRun(state.data?.last_run_at ?? null);
     setProducts((catalogue.data ?? []) as Product[]);
     setLoading(false);
@@ -119,10 +137,35 @@ export default function AmazonOrdersPage() {
       p_product: action === "link" && item ? linkChoice[item.order_item_id] || null : null,
     });
     if (rpcError) setError(rpcError.message);
-    else setNotice(action === "retry" ? "Checked again." : "Saved. Your dashboard totals now include this.");
+    else
+      setNotice(
+        action === "retry"
+          ? "Checked again."
+          : action === "sorted"
+            ? "Cleared from the list. Your stock and totals have not changed."
+            : action === "undo_sorted"
+              ? "Back on the list."
+              : "Saved. Your dashboard totals now include this."
+      );
     await load();
     setBusy(null);
   }
+
+  async function actLost(payment: LostPayment, action: "lost_sorted" | "undo_lost_sorted") {
+    if (action === "lost_sorted" && !window.confirm("Mark this payment as sorted?\n\nThis only clears it from the list. It does not change your stock or sales.")) return;
+    setBusy(payment.event_key);
+    setError(null);
+    setNotice(null);
+    const { error: rpcError } = await supabase.rpc("amazon_page_action", { p_order_item: payment.event_key, p_action: action, p_product: null });
+    if (rpcError) setError(rpcError.message);
+    else setNotice(action === "lost_sorted" ? "Cleared from the list. Your stock and totals have not changed." : "Back on the list.");
+    await load();
+    setBusy(null);
+  }
+
+  const lostWaiting = useMemo(() => lost.filter((p) => !p.sorted_at), [lost]);
+  const lostSorted = useMemo(() => lost.filter((p) => p.sorted_at), [lost]);
+  const waiting = items.length + lostWaiting.length;
 
   const refunds = useMemo(() => items.filter((i) => i.refund_cost != null), [items]);
   const others = useMemo(() => items.filter((i) => i.refund_cost == null), [items]);
@@ -138,7 +181,7 @@ export default function AmazonOrdersPage() {
     );
   }
 
-  const ownName = (item: Item) => {
+  const ownName = (item: { asin: string }) => {
     const p = productByAsin.get(item.asin.toUpperCase());
     return p ? `${p.brand} ${p.product_name}` : null;
   };
@@ -200,7 +243,7 @@ export default function AmazonOrdersPage() {
         <div>
           <h1 className="text-lg font-semibold text-neutral-900">Amazon Orders</h1>
           <p className="text-sm text-neutral-600">
-            {loading ? "Loading..." : items.length === 0 ? "Nothing needs you right now." : `${items.length} ${items.length === 1 ? "order needs" : "orders need"} you.`}
+            {loading ? "Loading..." : waiting === 0 ? "Nothing needs you right now." : `${waiting} ${waiting === 1 ? "thing needs" : "things need"} you.`}
             {lastRun ? ` Last checked Amazon: ${new Date(lastRun).toLocaleString("en-GB", { timeZone: "Europe/London", dateStyle: "medium", timeStyle: "short" })}.` : ""}
           </p>
         </div>
@@ -227,10 +270,37 @@ export default function AmazonOrdersPage() {
         </section>
       ) : null}
 
-      {done.length > 0 ? (
+      {lostWaiting.length > 0 ? (
+        <section>
+          <h2 className="mb-1 text-sm font-semibold text-neutral-900">Amazon payments for lost items</h2>
+          <p className="mb-3 text-sm text-neutral-600">There was no spare item in Selling to match these to.</p>
+          <ul className="space-y-3">
+            {lostWaiting.map((payment) => (
+              <li key={payment.event_key} className="rounded-2xl border bg-white p-4">
+                <div className="text-sm font-semibold text-neutral-900">{ownName(payment) ?? payment.asin}</div>
+                <div className="mt-2 text-sm text-neutral-700"><b>Date:</b> {day(payment.first_shown_at)}</div>
+                <div className="text-sm text-neutral-700"><b>ASIN:</b> {payment.asin}</div>
+                <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">{payment.review_reason}</p>
+                <button type="button" className={`${btn} mt-3`} disabled={busy !== null} onClick={() => actLost(payment, "lost_sorted")}>I&apos;ve sorted this</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {done.length > 0 || lostSorted.length > 0 ? (
         <section>
           <h2 className="mb-3 text-sm font-semibold text-neutral-900">Recently sorted</h2>
           <ul className="divide-y rounded-2xl border bg-white">
+            {lostSorted.map((payment) => (
+              <li key={payment.event_key} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                <div className="min-w-0">
+                  <div className="font-medium text-neutral-900">{ownName(payment) ?? payment.asin}</div>
+                  <div className="text-neutral-600">Lost item payment {money(payment.net_amount)} · Sorted by you</div>
+                </div>
+                <button type="button" className={btn} disabled={busy !== null} onClick={() => actLost(payment, "undo_lost_sorted")}>Undo</button>
+              </li>
+            ))}
             {done.map((item) => (
               <li key={item.order_item_id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                 <div className="min-w-0">

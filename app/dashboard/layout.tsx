@@ -81,13 +81,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   useEffect(() => {
     let cancelled = false;
-    supabase
-      .from("amazon_order_items")
-      .select("order_item_id", { count: "exact", head: true })
-      .eq("state", "needs_review")
-      .then(({ count }) => {
-        if (!cancelled) setAmazonWaiting(count ?? 0);
-      });
+    Promise.all([
+      supabase.from("amazon_order_items").select("order_item_id", { count: "exact", head: true }).eq("state", "needs_review"),
+      supabase
+        .from("amazon_finance_events")
+        .select("event_key", { count: "exact", head: true })
+        .eq("kind", "reimbursement")
+        .is("applied_to", null)
+        .is("sorted_at", null)
+        .not("review_reason", "is", null),
+    ]).then(([orders, payments]) => {
+      if (!cancelled) setAmazonWaiting((orders.count ?? 0) + (payments.count ?? 0));
+    });
     return () => {
       cancelled = true;
     };
