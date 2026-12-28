@@ -4582,7 +4582,8 @@ const exportSystemKpiHistoryPdf = () => {
     const periodMovement = moneyValue(financeIn - financeOut + sales - cogs - runningExpenses - fixedAssets);
     const netProfit = moneyValue(sales - cogs - runningExpenses);
     const runningBalanceValue = moneyValue(openingBalance + periodMovement);
-    const closingBalance = runningBalanceValue;
+    const filedClosingBalance = range === "FY" ? filedClosingBalances[fyLabel] : undefined;
+    const closingBalance = moneyValue(filedClosingBalance ?? runningBalanceValue);
 
     return {
       financeIn,
@@ -4599,6 +4600,9 @@ const exportSystemKpiHistoryPdf = () => {
     fundingInSummary.total,
     fundingOutSummary.total,
     prototypePlCards,
+    filedClosingBalances,
+    fyLabel,
+    range,
     prevFyDisplayedClosingBalance,
   ]);
 
@@ -5408,7 +5412,7 @@ const exportSystemKpiHistoryPdf = () => {
           ["Cost of Goods", <span key="rb-cogs" className="font-semibold">({money(prototypePlCards.cogs.value)})</span>],
           ["Business Running Expenses", <span key="rb-exp" className="font-semibold">({money(prototypePlCards.expenses.value)})</span>],
           ["Fixed Assets", <span key="rb-fa" className="font-semibold">({money(prototypePlCards.fixed_assets.value)})</span>],
-          ["Closing Balance", <span key="rb-total" className="font-semibold">{money(prototypeFinanceSummary.closingBalance)}</span>],
+          ["Running Balance", <span key="rb-total" className="font-semibold">{money(prototypeFinanceSummary.runningBalanceValue)}</span>],
         ],
       },
       prototype_closing_balance: {
@@ -5418,6 +5422,7 @@ const exportSystemKpiHistoryPdf = () => {
         rows: [
           ["Opening Balance", <span key="cb-open" className="font-semibold">{money(prototypeFinanceSummary.openingBalance)}</span>],
           ["Period Movement", <span key="cb-move" className="font-semibold">{money(prototypeFinanceSummary.periodMovement)}</span>],
+          ...(prototypeFinanceSummary.closingBalance !== prototypeFinanceSummary.runningBalanceValue ? [["Set from filed accounts", <span key="cb-filed" className="font-semibold">{money(prototypeFinanceSummary.closingBalance - prototypeFinanceSummary.runningBalanceValue)}</span>]] : []),
           ["Closing Balance", <span key="cb-total" className="font-semibold">{money(prototypeFinanceSummary.closingBalance)}</span>],
         ],
       },
