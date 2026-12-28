@@ -30,6 +30,8 @@ type Row = {
 
   misc_fees: number | null;
   return_shipping_fee: number | null;
+  earlier_box_cost: number | null;
+  removal_fee: number | null;
   fbm_shipping_fee: number | null;
   write_off_fee: number | null;
   amazon_fees: number | null;
@@ -83,6 +85,17 @@ function inputClass() {
 function toNumber(v: unknown) {
   const n = Number(v ?? 0);
   return Number.isFinite(n) ? n : 0;
+}
+
+// Costs an item picks up along the way, on top of buying it and selling it.
+function extraItemCosts(row: Row) {
+  return (
+    toNumber(row.return_shipping_fee) +
+    toNumber(row.fbm_shipping_fee) +
+    toNumber(row.write_off_fee) +
+    toNumber(row.earlier_box_cost) +
+    toNumber(row.removal_fee)
+  );
 }
 
 function sanitizeDecimalInput(v: string) {
@@ -202,8 +215,8 @@ function exportRowsToCsv(rows: Row[], shipmentMap: Map<string, Shipment>) {
 
     const totalCost =
       toNumber(row.total_cost) > 0
-        ? toNumber(row.total_cost) + shipToAmazon + misc + amazonFees
-        : unitCost * qty + tax + shipping + shipToAmazon + misc + amazonFees;
+        ? toNumber(row.total_cost) + shipToAmazon + misc + amazonFees + extraItemCosts(row)
+        : unitCost * qty + tax + shipping + shipToAmazon + misc + amazonFees + extraItemCosts(row);
 
     const profit =
       row.profit_loss == null ? sale - totalCost : toNumber(row.profit_loss);
@@ -294,8 +307,8 @@ function exportRowsToPdf(rows: Row[], shipmentMap: Map<string, Shipment>, fyLabe
     const amazonFees = toNumber(row.amazon_fees);
 
     return toNumber(row.total_cost) > 0
-      ? toNumber(row.total_cost) + shipToAmazon + misc + amazonFees
-      : unitCost * qty + tax + shipping + shipToAmazon + misc + amazonFees;
+      ? toNumber(row.total_cost) + shipToAmazon + misc + amazonFees + extraItemCosts(row)
+      : unitCost * qty + tax + shipping + shipToAmazon + misc + amazonFees + extraItemCosts(row);
   };
 
   const getProfit = (row: Row) => {
@@ -481,6 +494,8 @@ export default function SalesPage() {
         total_cost,
         misc_fees,
         return_shipping_fee,
+        earlier_box_cost,
+        removal_fee,
         fbm_shipping_fee,
         write_off_fee,
         amazon_fees,
@@ -611,8 +626,8 @@ export default function SalesPage() {
     const amazonFees = toNumber(row.amazon_fees);
 
     return toNumber(row.total_cost) > 0
-      ? toNumber(row.total_cost) + shipToAmazon + misc + amazonFees
-      : unitCost * qty + tax + shipping + shipToAmazon + misc + amazonFees;
+      ? toNumber(row.total_cost) + shipToAmazon + misc + amazonFees + extraItemCosts(row)
+      : unitCost * qty + tax + shipping + shipToAmazon + misc + amazonFees + extraItemCosts(row);
   };
 
   const getProfit = (row: Row) => {
@@ -761,9 +776,7 @@ export default function SalesPage() {
     const otherCosts =
       shipToAmazon +
       miscFees +
-      toNumber(selected.return_shipping_fee) +
-      toNumber(selected.fbm_shipping_fee) +
-      toNumber(selected.write_off_fee);
+      extraItemCosts(selected);
 
     const baseCost =
       (toNumber(selected.total_cost) > 0
