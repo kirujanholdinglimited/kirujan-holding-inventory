@@ -2659,6 +2659,13 @@ export default function DashboardPage() {
       (sum, row) => sum + rowInboundShippingTotal(row),
       0
     );
+    // Gap between the listed cost of each item and what was actually paid for it.
+    const purchaseDiscountTotal = moneyValue(
+      itemCostTotal +
+        vatTotal +
+        inboundShippingTotal -
+        activePurchaseRows.reduce((sum, row) => sum + rowValueAtCost(row), 0)
+    );
     const supplierRefundOriginalCostTotal = activeSupplierRefundRows.reduce(
       (sum, row) => sum + rowSupplierRefundOriginalCost(row),
       0
@@ -2726,11 +2733,12 @@ export default function DashboardPage() {
           { label: "Item cost total", value: itemCostTotal, negative: true },
           { label: "VAT total", value: vatTotal, negative: true },
           { label: "Inbound shipping total", value: inboundShippingTotal, negative: true },
+          { label: "Discounts taken off", value: purchaseDiscountTotal },
           { label: "Items purchased in selected tax year", value: activePurchaseRows.length, isCount: true },
           { label: "Confirmed refunded items removed", value: supplierRefundOriginalCostTotal },
           { label: "Total cost of goods", value: cogs, negative: true },
         ],
-        footer: "Hard-wired rule: Cost of Goods = all purchases in the selected tax year (item cost + VAT + inbound shipping), regardless of status.",
+        footer: "Hard-wired rule: Cost of Goods = all purchases in the selected tax year (item cost + VAT + inbound shipping - discounts), regardless of status.",
       },
       fixed_assets: {
         key: "fixed_assets",
