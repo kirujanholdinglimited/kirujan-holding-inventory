@@ -1156,6 +1156,18 @@ function rowCustomerReturnFee(row: Record<string, any>): number {
   );
 }
 
+// Charged by Amazon to send stock back. Earlier box cost is left out of the
+// dashboard on purpose: the full cost of every box is already counted.
+function rowRemovalFee(row: Record<string, any>): number {
+  return moneyValue(toNumber(row.removal_fee));
+}
+
+function removalFeeTotal(rows: Record<string, any>[], start: Date, end: Date): number {
+  return rows
+    .filter((row) => rowRemovalFee(row) > 0 && inDateRange(parseDate(row.removal_fee_date), start, end))
+    .reduce((sum, row) => sum + rowRemovalFee(row), 0);
+}
+
 function rowCustomerReturnFeeDate(row: Record<string, any>): Date | null {
   return parseDate(
     row.return_date ??
@@ -2645,6 +2657,7 @@ export default function DashboardPage() {
     addRow("Shipping Page", "Shipping", "Shipping", shippingTotal);
     addRow("Shipping Page", "Shipping", "Shipping Tax", shippingTaxTotal);
     addRow("Inventory Page", "Inventory", "Customer Return Fee", customerReturnFeeTotal);
+    addRow("Inventory Page", "Inventory", "Amazon Removal Fee", removalFeeTotal(purchaseRows, rangeBounds.start, rangeBounds.end));
     addRow("Inventory Page", "Inventory", "FBM Shipment Fee", fbmShippingFeeTotal);
     addRow("Inventory Page", "Inventory", "Write Off", writeOffTotal);
     addRow("Inventory Page", "Inventory", "Item Defect Return To Merchant Cost", supplierRefundLossTotal);
@@ -2669,7 +2682,7 @@ export default function DashboardPage() {
       if (a.mainCategory !== b.mainCategory) return a.mainCategory.localeCompare(b.mainCategory);
       return b.value - a.value;
     });
-  }, [activeExpenseRows, activeFinanceRows, activePurchaseRows, activeShipmentRows, activeSoldRows, activeWriteOffFeeRows, activeReturnFeeRows, activeFbmShippingFeeRows, activeSupplierRefundRows]);
+  }, [activeExpenseRows, activeFinanceRows, activePurchaseRows, activeShipmentRows, activeSoldRows, activeWriteOffFeeRows, activeReturnFeeRows, activeFbmShippingFeeRows, activeSupplierRefundRows, purchaseRows, rangeBounds]);
 
   const prototypePlCards = useMemo<Record<PrototypePLCardKey, PrototypePLCardData>>(() => {
     const sales = activeSoldRows.reduce((sum, row) => sum + rowTurnover(row), 0);
@@ -2719,6 +2732,7 @@ export default function DashboardPage() {
       shippingRunningCost +
       shippingTaxRunningCost +
       customerReturnFee +
+      removalFeeTotal(purchaseRows, rangeBounds.start, rangeBounds.end) +
       fbmShippingFee +
       writeOffCost +
       loanInterestCost +
@@ -2801,7 +2815,7 @@ export default function DashboardPage() {
                 return built;
               })()
             : [{ label: "No operating cost rows found", value: 0 }],
-        footer: "Business Running Expenses are now grouped by source page. Products Page contributes Amazon fees and miscellaneous product costs, Shipping Page contributes Shipping and Shipping Tax, Inventory Page contributes Customer Return Fee, FBM Shipment Fee, and Write Off, and Expenses Page contributes all non-Equipment expense rows inside the selected range.",
+        footer: "Business Running Expenses are now grouped by source page. Products Page contributes Amazon fees and miscellaneous product costs, Shipping Page contributes Shipping and Shipping Tax, Inventory Page contributes Customer Return Fee, Amazon Removal Fee, FBM Shipment Fee, and Write Off, and Expenses Page contributes all non-Equipment expense rows inside the selected range.",
       },
       final_pl: {
         key: "final_pl",
@@ -2818,7 +2832,7 @@ export default function DashboardPage() {
         footer: "Net profit / loss = Sales - Cost of goods - Business running expenses.",
       },
     };
-  }, [activeExpenseRows, activeFinanceRows, activeShipmentRows, activeSoldRows, activeWriteOffFeeRows, activePurchaseRows, activeReturnFeeRows, activeFbmShippingFeeRows, activeSupplierRefundRows, prototypeExpenseBreakdown, prototypeFixedAssetBreakdown]);
+  }, [activeExpenseRows, activeFinanceRows, activeShipmentRows, activeSoldRows, activeWriteOffFeeRows, activePurchaseRows, activeReturnFeeRows, activeFbmShippingFeeRows, activeSupplierRefundRows, prototypeExpenseBreakdown, prototypeFixedAssetBreakdown, purchaseRows, rangeBounds]);
 
   const prototypePlCardList = useMemo(
     () => [
@@ -4327,6 +4341,7 @@ const exportSystemKpiHistoryPdf = () => {
       shippingRunningCost +
       shippingTaxRunningCost +
       customerReturnFee +
+      removalFeeTotal(purchaseRows, prevFyBounds.start, prevFyBounds.end) +
       fbmShippingFee +
       writeOffCost +
       otherOperatingCost;
@@ -4484,6 +4499,7 @@ const exportSystemKpiHistoryPdf = () => {
         shippingRunningCost +
         shippingTaxRunningCost +
         customerReturnFee +
+        removalFeeTotal(purchaseRows, bounds.start, bounds.end) +
         fbmShippingFee +
         writeOffCost +
         loanInterestCost +
