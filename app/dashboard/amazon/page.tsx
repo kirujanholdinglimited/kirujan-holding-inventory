@@ -17,6 +17,7 @@ type Item = {
   refund_cost: number | null;
   refund_date: string | null;
   return_action: string | null;
+  auto_action: boolean;
 };
 type LostPayment = {
   event_key: string;
@@ -47,6 +48,7 @@ export default function AmazonOrdersPage() {
   const [items, setItems] = useState<Item[]>([]);
   const [done, setDone] = useState<Item[]>([]);
   const [lost, setLost] = useState<LostPayment[]>([]);
+  const [pending, setPending] = useState<Item[]>([]);
   const [itemNos, setItemNos] = useState<Record<string, string>>({});
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState("");
@@ -60,8 +62,8 @@ export default function AmazonOrdersPage() {
 
   const load = useCallback(async () => {
     const cols =
-      "order_item_id, amazon_order_id, asin, title, quantity, ordered_at, state, review_reason, sale_total, payout, refund_cost, refund_date, return_action";
-    const [review, handled, state, catalogue, payments] = await Promise.all([
+      "order_item_id, amazon_order_id, asin, title, quantity, ordered_at, state, review_reason, sale_total, payout, refund_cost, refund_date, return_action, auto_action";
+    const [review, handled, state, catalogue, payments, refunded] = await Promise.all([
       supabase.from("amazon_order_items").select(cols).eq("state", "needs_review").order("ordered_at", { ascending: false }),
       supabase.from("amazon_order_items").select(cols).not("return_action", "is", null).order("updated_at", { ascending: false }).limit(20),
       supabase.from("amazon_sync_state").select("last_run_at").eq("id", 1).maybeSingle(),
@@ -73,6 +75,14 @@ export default function AmazonOrdersPage() {
         .is("applied_to", null)
         .not("review_reason", "is", null)
         .order("first_shown_at", { ascending: false }),
+      supabase
+        .from("amazon_order_items")
+        .select(cols)
+        .eq("state", "sold")
+        .not("refund_cost", "is", null)
+        .is("return_action", null)
+        .is("reimbursed", null)
+        .order("refund_date", { ascending: false }),
     ]);
 
     if (review.error) {
@@ -83,7 +93,7 @@ export default function AmazonOrdersPage() {
       return;
     }
 
-    const all = [...((review.data ?? []) as Item[]), ...((handled.data ?? []) as Item[])];
+    const all = [...((review.data ?? []) as Item[]), ...((handled.data ?? []) as Item[]), ...((refunded.data ?? []) as Item[])];
     const nos: Record<string, string> = {};
     if (all.length > 0) {
       const { data: units } = await supabase
@@ -106,6 +116,7 @@ export default function AmazonOrdersPage() {
     setItems((review.data ?? []) as Item[]);
     setDone((handled.data ?? []) as Item[]);
     setItemNos(nos);
+    setPending((refunded.data ?? []) as Item[]);
     if (payments.error) setError(payments.error.message);
     setLost((payments.data ?? []) as LostPayment[]);
     setLastRun(state.data?.last_run_at ?? null);
@@ -185,6 +196,7 @@ export default function AmazonOrdersPage() {
         i.review_reason,
         i.refund_cost != null ? "refunded" : null,
         ACTION_LABEL[i.return_action ?? ""],
+        i.auto_action ? "automatic" : null,
         money(i.sale_total),
         day(i.ordered_at),
       ],
@@ -195,6 +207,7 @@ export default function AmazonOrdersPage() {
   const shown = items.filter(itemMatches);
   const refunds = shown.filter((i) => i.refund_cost != null);
   const others = shown.filter((i) => i.refund_cost == null);
+  const pendingShown = pending.filter(itemMatches);
   const doneShown = done.filter(itemMatches);
   const lostShown = lost.filter(lostMatches);
   const lostWaiting = lostShown.filter((p) => !p.sorted_at);
@@ -294,7 +307,7 @@ export default function AmazonOrdersPage() {
       </div>
       {words.length > 0 && !loading ? (
         <p role="status" className="text-sm text-neutral-600">
-          {found === 0 && doneShown.length + lostSorted.length === 0 ? "Nothing matches that." : `Showing ${found} of ${waiting}.`}
+          {found === 0 && pendingShown.length + doneShown.length + lostSorted.length === 0 ? "Nothing matches that." : `Showing ${found} of ${waiting}.`}
         </p>
       ) : null}
 
@@ -334,6 +347,14 @@ export default function AmazonOrdersPage() {
         </section>
       ) : null}
 
+      {pendingShown.length > 0 ? (
+        <section>
+          <h2 className="mb-1 text-sm font-semibold text-neutral-900">Refunds waiting on Amazon</h2>
+          <p className="mb-3 text-sm text-neutral-600">Nothing to do. These sort themselves out, but you can choose now if you already know.</p>
+          <ul className="space-y-3">{pendingShown.map(card)}</ul>
+        </section>
+      ) : null}
+
       {doneShown.length > 0 || lostSorted.length > 0 ? (
         <section>
           <h2 className="mb-3 text-sm font-semibold text-neutral-900">Recently sorted</h2>
@@ -353,7 +374,7 @@ export default function AmazonOrdersPage() {
                   <div className="font-medium text-neutral-900">{item.title ?? item.asin}</div>
                   {ownName(item) ? <div className="text-neutral-700">In your tracker: {ownName(item)}</div> : null}
                   <div className="text-neutral-600">
-                    {item.amazon_order_id} · {ACTION_LABEL[item.return_action ?? ""] ?? item.return_action}
+                    {item.amazon_order_id} · {ACTION_LABEL[item.return_action ?? ""] ?? item.return_action}{item.auto_action ? " (automatic)" : ""}
                     {itemNos[item.order_item_id] ? ` · Item ${itemNos[item.order_item_id]}` : ""}
                   </div>
                 </div>
