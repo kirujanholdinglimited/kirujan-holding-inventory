@@ -1748,69 +1748,33 @@ function rowWriteOffDate(row: Record<string, any>) {
   return parseDate(row.write_off_date ?? row.written_off_date ?? row.removed_date ?? row.updated_at);
 }
 
-function stockValueAtDate(rows: PurchaseDashboardRow[], cutoff: Date) {
-  return rows.reduce((sum, row) => {
-    const acquired = rowCreatedOrPurchaseDate(row);
-    if (!acquired || acquired > cutoff) return sum;
-
-    const status = normalizeStatus(row.status);
-    if (
-      status !== "awaiting_delivery" &&
-      status !== "processing" &&
-      status !== "sent_to_amazon" &&
-      status !== "selling"
-    ) {
-      return sum;
-    }
-
-    if (rowQty(row) <= 0) return sum;
-    return sum + rowValueAtCost(row);
-  }, 0);
+// Day an item stopped being stock, or null if it still is. A returned item keeps its
+// old sale date, so the status decides which date counts.
+function rowLeftStockDate(row: Record<string, any>): Date | null {
+  const status = normalizeStatus(row.status);
+  if (status === "sold") return parseDate(row.order_date ?? row.sold_date ?? row.sale_date);
+  if (status === "written_off") return parseDate(row.write_off_date ?? row.written_off_date ?? row.removed_date);
+  if (status === "refunded") return parseDate(row.returned_date ?? row.refunded_date);
+  return null;
 }
 
+// Stock owned at the end of a day, including items sold or written off after it.
+// One year's closing stock is therefore always the next year's opening stock.
 function stockRowsHeldAtDate(rows: PurchaseDashboardRow[], cutoff: Date) {
   return rows.filter((row) => {
     const acquired = rowCreatedOrPurchaseDate(row);
-    if (!acquired || acquired > cutoff) return false;
+    if (!acquired || acquired > cutoff || rowQty(row) <= 0) return false;
 
     const status = normalizeStatus(row.status);
-    if (
-      status !== "awaiting_delivery" &&
-      status !== "processing" &&
-      status !== "sent_to_amazon" &&
-      status !== "selling"
-    ) {
-      return false;
-    }
+    if (status !== "sold" && status !== "written_off" && status !== "refunded") return true;
 
-    return rowQty(row) > 0;
+    const left = rowLeftStockDate(row);
+    return left !== null && left > cutoff;
   });
 }
 
-function openingStockRowsHeldAtDate(rows: PurchaseDashboardRow[], cutoff: Date) {
-  return rows.filter((row) => {
-    const acquired = rowCreatedOrPurchaseDate(row);
-    if (!acquired || acquired > cutoff) return false;
-
-    const removed = parseDate(
-      row.order_date ??
-        row.sold_date ??
-        row.sale_date ??
-        row.write_off_date ??
-        row.written_off_date ??
-        row.removed_date ??
-        row.refunded_date ??
-        row.returned_date
-    );
-
-    if (removed && removed <= cutoff) return false;
-
-    return rowQty(row) > 0;
-  });
-}
-
-function openingStockValueAtDate(rows: PurchaseDashboardRow[], cutoff: Date) {
-  return openingStockRowsHeldAtDate(rows, cutoff).reduce((sum, row) => sum + rowValueAtCost(row), 0);
+function stockValueAtDate(rows: PurchaseDashboardRow[], cutoff: Date) {
+  return stockRowsHeldAtDate(rows, cutoff).reduce((sum, row) => sum + rowValueAtCost(row), 0);
 }
 
 
@@ -3150,7 +3114,7 @@ export default function DashboardPage() {
     if (Math.abs(cogs - (openingStock + stockPurchases - closingStock)) > 0.01) {
       warnings.push("Stock movement does not reconcile to cost of sales.");
     }
-    if (Math.abs(closingStock - (stock.inbound.value + stock.home.value + stock.outbound.value + stock.selling.value)) > 0.01) {
+    if (fyBounds.end >= new Date() && Math.abs(closingStock - (stock.inbound.value + stock.home.value + stock.outbound.value + stock.selling.value)) > 0.01) {
       warnings.push("Closing stock does not match live stock valuation on the dashboard.");
     }
     if (Math.abs(netProfit - (grossProfit - allowableExpenses)) > 0.01) {
@@ -3194,6 +3158,7 @@ export default function DashboardPage() {
     totalPayouts,
     stock,
     turnover,
+    fyBounds.end,
   ]);
 
 
@@ -3284,7 +3249,7 @@ export default function DashboardPage() {
   }, [purchaseRows]);
 
   const openingStockRows = useMemo(
-    () => openingStockRowsHeldAtDate(purchaseRows, prevFyBounds.end),
+    () => stockRowsHeldAtDate(purchaseRows, prevFyBounds.end),
     [purchaseRows, prevFyBounds.end]
   );
 
