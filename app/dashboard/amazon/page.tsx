@@ -127,6 +127,8 @@ export default function AmazonOrdersPage() {
   const refunds = useMemo(() => items.filter((i) => i.refund_cost != null), [items]);
   const others = useMemo(() => items.filter((i) => i.refund_cost == null), [items]);
 
+  const productByAsin = useMemo(() => new Map(products.map((p) => [p.asin.toUpperCase(), p])), [products]);
+
   if (notSetUp) {
     return (
       <div className="rounded-2xl border bg-white p-6">
@@ -136,6 +138,11 @@ export default function AmazonOrdersPage() {
     );
   }
 
+  const ownName = (item: Item) => {
+    const p = productByAsin.get(item.asin.toUpperCase());
+    return p ? `${p.brand} ${p.product_name}` : null;
+  };
+
   const card = (item: Item) => {
     const isRefund = item.refund_cost != null;
     const notInCatalogue = item.review_reason === "ASIN is not in your catalogue";
@@ -143,6 +150,7 @@ export default function AmazonOrdersPage() {
     return (
       <li key={item.order_item_id} className="rounded-2xl border bg-white p-4">
         <div className="text-sm font-semibold text-neutral-900">{item.title ?? item.asin}</div>
+        {ownName(item) ? <div className="mt-1 text-sm text-neutral-700"><b>In your tracker:</b> {ownName(item)}</div> : null}
         <div className="mt-2 grid gap-x-6 gap-y-1 text-sm text-neutral-700 sm:grid-cols-2 xl:grid-cols-3">
           <div><b>Order:</b> <span className="break-all">{item.amazon_order_id}</span></div>
           <div><b>Ordered:</b> {day(item.ordered_at)}</div>
@@ -227,6 +235,7 @@ export default function AmazonOrdersPage() {
               <li key={item.order_item_id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                 <div className="min-w-0">
                   <div className="font-medium text-neutral-900">{item.title ?? item.asin}</div>
+                  {ownName(item) ? <div className="text-neutral-700">In your tracker: {ownName(item)}</div> : null}
                   <div className="text-neutral-600">
                     {item.amazon_order_id} · {ACTION_LABEL[item.return_action ?? ""] ?? item.return_action}
                     {itemNos[item.order_item_id] ? ` · Item ${itemNos[item.order_item_id]}` : ""}
