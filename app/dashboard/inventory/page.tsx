@@ -2022,9 +2022,7 @@ function InventoryPageContent() {
         return;
       }
 
-      let purchaseQuery = supabase
-        .from("purchases")
-        .select(`
+      const purchaseColumns = `
           id,
           item_no,
           order_no,
@@ -2067,7 +2065,11 @@ function InventoryPageContent() {
           return_shipping_fee,
           last_return_date,
           product:products(id, asin, brand, product_name, product_code, barcode, amazon_code)
-        `)
+        `;
+
+      let purchaseQuery = supabase
+        .from("purchases")
+        .select(purchaseColumns)
         .order("created_at", { ascending: false })
         .range(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
 
@@ -2110,6 +2112,17 @@ let rows = (purData ?? []) as unknown as PurchaseWithProduct[];
       });
       setHasNextPage(rows.length > rowsPerPage);
       rows = rows.slice(0, rowsPerPage);
+
+      // An exact item ID goes first, whatever tax year it's in. Without this, "40" only finds LEGO sets with 40 in their number.
+      if (page === 0 && /^\d{1,9}$/.test(search.trim())) {
+        let exactQuery = supabase.from("purchases").select(purchaseColumns).eq("item_no", Number(search.trim()));
+        if (status === "returned_items") exactQuery = exactQuery.in("status", ["awaiting_refund", "refunded"]);
+        else if (status !== "all") exactQuery = exactQuery.eq("status", status);
+        const { data: exactData, error: exactErr } = await exactQuery;
+        if (exactErr) throw exactErr;
+        const exactRows = (exactData ?? []) as unknown as PurchaseWithProduct[];
+        rows = [...exactRows, ...rows.filter((r) => !exactRows.some((x) => x.id === r.id))];
+      }
 
       const shipmentBoxIds = Array.from(
         new Set(rows.map((r) => r.shipment_box_id).filter(Boolean))
