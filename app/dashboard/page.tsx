@@ -1967,6 +1967,7 @@ export default function DashboardPage() {
   const [payoutErr, setPayoutErr] = useState<string | null>(null);
   const [financeErr, setFinanceErr] = useState<string | null>(null);
   const [financeRows, setFinanceRows] = useState<FinanceEntryRow[]>([]);
+  const [filedClosingBalances, setFiledClosingBalances] = useState<Record<string, number>>({});
 
   const [stock, setStock] = useState(() => ({
     inbound: { units: 0, value: 0, hint: "On the way to Amazon" },
@@ -2403,6 +2404,12 @@ export default function DashboardPage() {
 
       const finance = await fetchFinanceRows();
       setFinanceRows(finance);
+
+      // Year-end balances from accounts already filed. These beat anything worked out from part-entered years.
+      const filed = await supabase.from("filed_accounts").select("tax_year,closing_balance");
+      setFiledClosingBalances(
+        Object.fromEntries((filed.data ?? []).map((row) => [String(row.tax_year), Number(row.closing_balance)]))
+      );
 
       setDashboardTargets(null);
       setCustomKpis([]);
@@ -4496,14 +4503,15 @@ const exportSystemKpiHistoryPdf = () => {
 
       const cleanOpeningBalance = moneyValue(openingBalance);
       const periodMovement = moneyValue(financeIn - financeOut + sales - cogs - runningExpenses - fixedAssets);
-      const closingBalance = moneyValue(cleanOpeningBalance + periodMovement);
+      const filedClosingBalance = filedClosingBalances[label];
+      const closingBalance = moneyValue(filedClosingBalance ?? cleanOpeningBalance + periodMovement);
 
       byYear.set(label, { openingBalance: cleanOpeningBalance, closingBalance, periodMovement });
       openingBalance = closingBalance;
     }
 
     return byYear;
-  }, [allExpenseRows, financeRows, fyLabel, purchaseRows, shipmentRows]);
+  }, [allExpenseRows, filedClosingBalances, financeRows, fyLabel, purchaseRows, shipmentRows]);
 
   const prevFyDisplayedClosingBalance = useMemo(
     () => prototypeBalanceByYear.get(prevFyLabel)?.closingBalance ?? 0,
