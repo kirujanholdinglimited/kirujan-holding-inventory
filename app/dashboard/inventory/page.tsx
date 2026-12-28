@@ -97,6 +97,9 @@ type PurchaseRow = {
   fbm_tracking_no: string | null;
   return_shipping_fee: number | null;
   last_return_date: string | null;
+  earlier_box_cost: number | null;
+  removal_fee: number | null;
+  removal_fee_date: string | null;
 };
 
 type PurchaseWithProduct = PurchaseRow & { product?: ProductRow | null };
@@ -399,6 +402,15 @@ function buildWriteOffReasonWithFee(
     outcomeText,
   ].filter(Boolean) as string[];
   return parts.join(" • ");
+}
+
+// What an item cost to send in before, and what Amazon charged to send it back.
+function getEarlierBoxCost(row: PurchaseWithProduct | null | undefined) {
+  return Number(row?.earlier_box_cost ?? 0);
+}
+
+function getRemovalFee(row: PurchaseWithProduct | null | undefined) {
+  return Number(row?.removal_fee ?? 0);
 }
 
 function getWriteOffFee(row: PurchaseWithProduct | null | undefined) {
@@ -2009,6 +2021,9 @@ function InventoryPageContent() {
               fbm_tracking_no,
               return_shipping_fee,
               last_return_date,
+              earlier_box_cost,
+              removal_fee,
+              removal_fee_date,
               product:products(id, asin, brand, product_name, product_code, barcode, amazon_code)
             `)
             .in("shipment_box_id", visibleShipmentBoxNos);
@@ -2066,6 +2081,9 @@ function InventoryPageContent() {
           fbm_tracking_no,
           return_shipping_fee,
           last_return_date,
+          earlier_box_cost,
+          removal_fee,
+          removal_fee_date,
           product:products(id, asin, brand, product_name, product_code, barcode, amazon_code)
         `;
 
@@ -2272,6 +2290,7 @@ let rows = (purData ?? []) as unknown as PurchaseWithProduct[];
     const returnShippingFee = Number(row?.return_shipping_fee ?? 0);
     const fbmShippingFee = Number(row?.fbm_shipping_fee ?? 0);
     const writeOffFee = getWriteOffFee(row);
+    const sentBackCosts = getEarlierBoxCost(row) + getRemovalFee(row);
 
     return {
       baseTotal,
@@ -2282,7 +2301,7 @@ let rows = (purData ?? []) as unknown as PurchaseWithProduct[];
       fbmShippingFee,
       writeOffFee,
       processingTotal:
-        baseTotal + miscFees + returnShippingFee + fbmShippingFee + amazonFees + writeOffFee,
+        baseTotal + miscFees + returnShippingFee + fbmShippingFee + amazonFees + writeOffFee + sentBackCosts,
       sellingTotal:
         baseTotal +
         amazonInboundPerItem +
@@ -2290,7 +2309,8 @@ let rows = (purData ?? []) as unknown as PurchaseWithProduct[];
         returnShippingFee +
         fbmShippingFee +
         amazonFees +
-        writeOffFee,
+        writeOffFee +
+        sentBackCosts,
       soldTotal:
         baseTotal +
         amazonInboundPerItem +
@@ -2298,7 +2318,8 @@ let rows = (purData ?? []) as unknown as PurchaseWithProduct[];
         returnShippingFee +
         fbmShippingFee +
         amazonFees +
-        writeOffFee,
+        writeOffFee +
+        sentBackCosts,
     };
   };
 
@@ -4145,6 +4166,8 @@ const writtenOffCostBreakdown = useMemo(() => {
   const taxCost = discountedParts.taxCost;
   const shippingCost = discountedParts.shippingCost;
   const writtenOffCost = getWriteOffFee(writtenOffDetailRow);
+  const earlierBoxCost = getEarlierBoxCost(writtenOffDetailRow);
+  const removalFee = getRemovalFee(writtenOffDetailRow);
   const miscCost = Number(writtenOffDetailRow?.misc_fees ?? 0);
   const returnShippingCost = Number(writtenOffDetailRow?.return_shipping_fee ?? 0);
   const fbmShippingCost = Number(writtenOffDetailRow?.fbm_shipping_fee ?? 0);
@@ -4173,6 +4196,8 @@ const writtenOffCostBreakdown = useMemo(() => {
     miscCost +
     returnShippingCost +
     fbmShippingCost +
+    earlierBoxCost +
+    removalFee +
     writtenOffCost;
 
   return {
@@ -4184,6 +4209,8 @@ const writtenOffCostBreakdown = useMemo(() => {
     amazonFees,
     miscCost,
     writtenOffCost,
+    earlierBoxCost,
+    removalFee,
     returnShippingCost,
     fbmShippingCost,
     totalCostBasis,
@@ -4239,6 +4266,8 @@ const writtenOffCostBreakdown = useMemo(() => {
     const shippingCost = discountedParts.shippingCost;
     const miscCost = Number(soldTargetRow?.misc_fees ?? 0);
     const writeOffFee = getWriteOffFee(soldTargetRow);
+    const earlierBoxCost = getEarlierBoxCost(soldTargetRow);
+    const removalFee = getRemovalFee(soldTargetRow);
     const returnShippingCost = Number(soldTargetRow?.return_shipping_fee ?? 0);
     const existingFbmShippingFee = Number(soldTargetRow?.fbm_shipping_fee ?? 0);
     const amazonFees = soldTargetRow?.sale_type === "FBM" && Boolean(soldTargetRow?.last_return_date)
@@ -4264,6 +4293,8 @@ const writtenOffCostBreakdown = useMemo(() => {
       amazonInboundPerItem +
       miscCost +
       writeOffFee +
+      earlierBoxCost +
+      removalFee +
       returnShippingCost +
       existingFbmShippingFee +
       amazonFees;
@@ -4274,6 +4305,8 @@ const writtenOffCostBreakdown = useMemo(() => {
       taxCost,
       shippingCost,
       amazonInboundPerItem,
+      earlierBoxCost,
+      removalFee,
       miscCost,
       writeOffFee,
       returnShippingCost,
@@ -4317,6 +4350,8 @@ const baseCostExAmazonFees =
   amazonInbound +
   previewMiscFees +
   writeOffFee +
+  soldCostBreakdown.earlierBoxCost +
+  soldCostBreakdown.removalFee +
   existingReturnShip +
   previewFbmShipping;
 
@@ -4494,6 +4529,8 @@ async function confirmSold() {
     amazonInbound +
     nextMisc +
     getWriteOffFee(soldTargetRow) +
+    getEarlierBoxCost(soldTargetRow) +
+    getRemovalFee(soldTargetRow) +
     existingReturnShip +
     nextFbmShipping;
 
@@ -4790,6 +4827,8 @@ async function confirmSold() {
       ? 0
       : Number(selectedPurchase?.amazon_fees ?? 0);
     const writeOffFee = getWriteOffFee(selectedPurchase);
+    const earlierBoxCost = getEarlierBoxCost(selectedPurchase);
+    const removalFee = getRemovalFee(selectedPurchase);
     const returnFees = Number(selectedPurchase?.return_shipping_fee ?? 0);
     const fbmShipping = Number(selectedPurchase?.fbm_shipping_fee ?? 0);
 
@@ -4810,12 +4849,14 @@ async function confirmSold() {
       tax: eTax,
       shipping: eShip,
       shipToAmazon: amazonInboundPerItem,
+      earlierBoxCost,
+      removalFee,
       amazonFees,
       miscCost: eMisc,
       writeOffFee,
       returnFees,
       fbmShipping,
-      totalCostBasis: discountedBase + eMisc + amazonInboundPerItem + amazonFees + writeOffFee + returnFees + fbmShipping,
+      totalCostBasis: discountedBase + eMisc + amazonInboundPerItem + amazonFees + writeOffFee + returnFees + fbmShipping + earlierBoxCost + removalFee,
     };
   }, [selectedPurchase, eDiscountType, eUnit, eDiscVal, eQty, eTax, eShip, eMisc]);
 
@@ -4956,6 +4997,8 @@ async function confirmSold() {
       ["Tax", money(soldCostBreakdown.taxCost)],
       ["Shipping", money(soldCostBreakdown.shippingCost)],
       ["Ship to Amazon", money(soldCostBreakdown.amazonInboundPerItem)],
+      ...(soldCostBreakdown.earlierBoxCost > 0 ? [["Earlier Box Cost", money(soldCostBreakdown.earlierBoxCost)]] : []),
+      ...(soldCostBreakdown.removalFee > 0 ? [["Removal Fee", money(soldCostBreakdown.removalFee)]] : []),
       ["Amazon Fees", money(soldCostBreakdown.amazonFees)],
       ["Misc Cost", money(soldCostBreakdown.miscCost)],
       ["Write Off Fee", money(soldCostBreakdown.writeOffFee)],
@@ -6290,6 +6333,8 @@ async function confirmSold() {
                               Number(r.return_shipping_fee ?? 0) +
                               Number(r.fbm_shipping_fee ?? 0) +
                               Number(r.misc_fees ?? 0) +
+                              getEarlierBoxCost(r) +
+                              getRemovalFee(r) +
                               getWriteOffFee(r)
                             )}
                           </td>
@@ -6303,7 +6348,7 @@ async function confirmSold() {
                           <td className="py-3 pr-4">{p?.asin ?? "-"}</td>
                           <td className="py-3 pr-4">{p?.brand ?? "-"}</td>
                           <td className="py-3 pr-4">{p?.product_name ?? "-"}</td>
-                          <td className="py-3 pr-4 font-semibold text-neutral-900">{money(r.status === "written_off" ? rowDiscountedUnitCost(r) + Number(r.tax_amount ?? 0) + Number(r.shipping_cost ?? 0) + getAmazonInboundPerItem(r) + 0 + Number(r.return_shipping_fee ?? 0) + Number(r.fbm_shipping_fee ?? 0) + Number(r.misc_fees ?? 0) + getWriteOffFee(r) : totals.soldTotal)}</td>
+                          <td className="py-3 pr-4 font-semibold text-neutral-900">{money(r.status === "written_off" ? rowDiscountedUnitCost(r) + Number(r.tax_amount ?? 0) + Number(r.shipping_cost ?? 0) + getAmazonInboundPerItem(r) + 0 + Number(r.return_shipping_fee ?? 0) + Number(r.fbm_shipping_fee ?? 0) + Number(r.misc_fees ?? 0) + getEarlierBoxCost(r) + getRemovalFee(r) + getWriteOffFee(r) : totals.soldTotal)}</td>
                           <td className="py-3 pr-4">{r.sale_type ?? "-"}</td>
                           <td className="py-3 pr-4">
                             {r.sold_amount == null ? "-" : money(Number(r.sold_amount))}
@@ -6816,6 +6861,12 @@ async function confirmSold() {
                 <div className="flex items-center justify-between"><CostBreakdownLabel label="Tax" help="VAT/tax amount for the item. This is added separately and is not discounted." /><b>{money(writtenOffCostBreakdown.taxCost)}</b></div>
                 <div className="flex items-center justify-between"><CostBreakdownLabel label="Shipping" help="Inbound shipping cost paid to receive the item. This is added to the item cost basis." /><b>{money(writtenOffCostBreakdown.shippingCost)}</b></div>
                 <div className="flex items-center justify-between"><CostBreakdownLabel label="Ship to Amazon" help="Per-item shipment cost for sending stock to Amazon/FBA." /><b>{money(writtenOffCostBreakdown.amazonInboundPerItem)}</b></div>
+                {writtenOffCostBreakdown.earlierBoxCost > 0 ? (
+                  <div className="flex items-center justify-between"><CostBreakdownLabel label="Earlier Box Cost" help="Share of the box it went in before Amazon sent it back. Counted for this item only: the dashboard already has the full box." /><b>{money(writtenOffCostBreakdown.earlierBoxCost)}</b></div>
+                ) : null}
+                {writtenOffCostBreakdown.removalFee > 0 ? (
+                  <div className="flex items-center justify-between"><CostBreakdownLabel label="Removal Fee" help="What Amazon charged to send this item back to you." /><b>{money(writtenOffCostBreakdown.removalFee)}</b></div>
+                ) : null}
                 <div className="flex items-center justify-between"><CostBreakdownLabel label="Amazon Fees" help="Amazon selling fees charged on the sale." /><b>{money(writtenOffCostBreakdown.amazonFees)}</b></div>
                 <div className="flex items-center justify-between"><CostBreakdownLabel label="Misc Cost" help="Extra miscellaneous cost attached to this item or sale." /><b>{money(writtenOffCostBreakdown.miscCost)}</b></div>
                 <div className="flex items-center justify-between"><CostBreakdownLabel label="Write Off Fee" help="Extra fee recorded when the item is written off. It remains recorded even after restore." /><b>{money(writtenOffCostBreakdown.writtenOffCost)}</b></div>
@@ -7855,6 +7906,12 @@ async function confirmSold() {
                       <div className="flex items-center justify-between"><CostBreakdownLabel label="Tax" help="VAT/tax amount for the item. This is added separately and is not discounted." /><b>{money(soldCostBreakdown.taxCost)}</b></div>
                       <div className="flex items-center justify-between"><CostBreakdownLabel label="Shipping" help="Inbound shipping cost paid to receive the item. This is added to the item cost basis." /><b>{money(soldCostBreakdown.shippingCost)}</b></div>
                       <div className="flex items-center justify-between"><CostBreakdownLabel label="Ship to Amazon" help="Per-item shipment cost for sending stock to Amazon/FBA." /><b>{money(soldCostBreakdown.amazonInboundPerItem)}</b></div>
+                      {soldCostBreakdown.earlierBoxCost > 0 ? (
+                        <div className="flex items-center justify-between"><CostBreakdownLabel label="Earlier Box Cost" help="Share of the box it went in before Amazon sent it back. Counted for this item only: the dashboard already has the full box." /><b>{money(soldCostBreakdown.earlierBoxCost)}</b></div>
+                      ) : null}
+                      {soldCostBreakdown.removalFee > 0 ? (
+                        <div className="flex items-center justify-between"><CostBreakdownLabel label="Removal Fee" help="What Amazon charged to send this item back to you." /><b>{money(soldCostBreakdown.removalFee)}</b></div>
+                      ) : null}
                       <div className="flex items-center justify-between"><CostBreakdownLabel label="Amazon Fees" help="Amazon selling fees charged on the sale." /><b>{money(displayedSoldAmazonFees)}</b></div>
                       <div className="flex items-center justify-between"><CostBreakdownLabel label="Misc Cost" help="Extra miscellaneous cost attached to this item or sale." /><b>{money(displayedSoldMiscCost)}</b></div>
                       <div className="flex items-center justify-between"><CostBreakdownLabel label="Write Off Fee" help="Extra fee recorded when the item is written off. It remains recorded even after restore." /><b>{money(soldCostBreakdown.writeOffFee)}</b></div>
@@ -8785,6 +8842,12 @@ async function confirmSold() {
                           <div className="flex items-center justify-between"><CostBreakdownLabel label="Tax" help="VAT/tax amount for the item. This is added separately and is not discounted." /><b>{money(editLiveCostBreakdown.tax)}</b></div>
                           <div className="flex items-center justify-between"><CostBreakdownLabel label="Shipping" help="Inbound shipping cost paid to receive the item. This is added to the item cost basis." /><b>{money(editLiveCostBreakdown.shipping)}</b></div>
                           <div className="flex items-center justify-between"><CostBreakdownLabel label="Ship to Amazon" help="Per-item shipment cost for sending stock to Amazon/FBA." /><b>{money(editLiveCostBreakdown.shipToAmazon)}</b></div>
+                          {editLiveCostBreakdown.earlierBoxCost > 0 ? (
+                            <div className="flex items-center justify-between"><CostBreakdownLabel label="Earlier Box Cost" help="Share of the box it went in before Amazon sent it back. Counted for this item only: the dashboard already has the full box." /><b>{money(editLiveCostBreakdown.earlierBoxCost)}</b></div>
+                          ) : null}
+                          {editLiveCostBreakdown.removalFee > 0 ? (
+                            <div className="flex items-center justify-between"><CostBreakdownLabel label="Removal Fee" help="What Amazon charged to send this item back to you." /><b>{money(editLiveCostBreakdown.removalFee)}</b></div>
+                          ) : null}
                           <div className="flex items-center justify-between"><CostBreakdownLabel label="Amazon Fees" help="Amazon selling fees charged on the sale." /><b>{money(editLiveCostBreakdown.amazonFees)}</b></div>
                           <div className="flex items-center justify-between"><CostBreakdownLabel label="Misc Cost" help="Extra miscellaneous cost attached to this item or sale." /><b>{money(editLiveCostBreakdown.miscCost)}</b></div>
                           <div className="flex items-center justify-between"><CostBreakdownLabel label="Write Off Fee" help="Extra fee recorded when the item is written off. It remains recorded even after restore." /><b>{money(editLiveCostBreakdown.writeOffFee)}</b></div>
