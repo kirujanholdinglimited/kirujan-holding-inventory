@@ -49,6 +49,7 @@ export default function AmazonOrdersPage() {
   const [lost, setLost] = useState<LostPayment[]>([]);
   const [itemNos, setItemNos] = useState<Record<string, string>>({});
   const [products, setProducts] = useState<Product[]>([]);
+  const [search, setSearch] = useState("");
   const [linkChoice, setLinkChoice] = useState<Record<string, string>>({});
   const [lastRun, setLastRun] = useState<string | null>(null);
   const [notSetUp, setNotSetUp] = useState(false);
@@ -163,14 +164,42 @@ export default function AmazonOrdersPage() {
     setBusy(null);
   }
 
-  const lostWaiting = useMemo(() => lost.filter((p) => !p.sorted_at), [lost]);
-  const lostSorted = useMemo(() => lost.filter((p) => p.sorted_at), [lost]);
-  const waiting = items.length + lostWaiting.length;
-
-  const refunds = useMemo(() => items.filter((i) => i.refund_cost != null), [items]);
-  const others = useMemo(() => items.filter((i) => i.refund_cost == null), [items]);
+  const waiting = items.length + lost.filter((p) => !p.sorted_at).length;
 
   const productByAsin = useMemo(() => new Map(products.map((p) => [p.asin.toUpperCase(), p])), [products]);
+
+  // Every word typed must appear somewhere on the card.
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (parts: (string | null | undefined)[], asin: string) => {
+    if (words.length === 0) return true;
+    const p = productByAsin.get(asin.toUpperCase());
+    const text = [...parts, asin, p?.brand, p?.product_name].filter(Boolean).join(" ").toLowerCase();
+    return words.every((w) => text.includes(w));
+  };
+  const itemMatches = (i: Item) =>
+    matches(
+      [
+        i.title,
+        i.amazon_order_id,
+        itemNos[i.order_item_id],
+        i.review_reason,
+        i.refund_cost != null ? "refunded" : null,
+        ACTION_LABEL[i.return_action ?? ""],
+        money(i.sale_total),
+        day(i.ordered_at),
+      ],
+      i.asin
+    );
+  const lostMatches = (p: LostPayment) => matches([p.review_reason, "lost item payment", money(p.net_amount), day(p.first_shown_at)], p.asin);
+
+  const shown = items.filter(itemMatches);
+  const refunds = shown.filter((i) => i.refund_cost != null);
+  const others = shown.filter((i) => i.refund_cost == null);
+  const doneShown = done.filter(itemMatches);
+  const lostShown = lost.filter(lostMatches);
+  const lostWaiting = lostShown.filter((p) => !p.sorted_at);
+  const lostSorted = lostShown.filter((p) => p.sorted_at);
+  const found = shown.length + lostWaiting.length;
 
   if (notSetUp) {
     return (
@@ -252,6 +281,23 @@ export default function AmazonOrdersPage() {
         </button>
       </div>
 
+      <div className="flex gap-2">
+        <input
+          type="search"
+          aria-label="Filter Amazon orders"
+          placeholder="Filter by name, order number, ASIN or item ID"
+          className="min-h-11 min-w-0 flex-1 rounded-xl border bg-white px-4 text-base"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        {search ? <button type="button" className={btn} onClick={() => setSearch("")}>Clear</button> : null}
+      </div>
+      {words.length > 0 && !loading ? (
+        <p role="status" className="text-sm text-neutral-600">
+          {found === 0 && doneShown.length + lostSorted.length === 0 ? "Nothing matches that." : `Showing ${found} of ${waiting}.`}
+        </p>
+      ) : null}
+
       {error ? <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div> : null}
       {notice ? <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div> : null}
 
@@ -288,7 +334,7 @@ export default function AmazonOrdersPage() {
         </section>
       ) : null}
 
-      {done.length > 0 || lostSorted.length > 0 ? (
+      {doneShown.length > 0 || lostSorted.length > 0 ? (
         <section>
           <h2 className="mb-3 text-sm font-semibold text-neutral-900">Recently sorted</h2>
           <ul className="divide-y rounded-2xl border bg-white">
@@ -301,7 +347,7 @@ export default function AmazonOrdersPage() {
                 <button type="button" className={btn} disabled={busy !== null} onClick={() => actLost(payment, "undo_lost_sorted")}>Undo</button>
               </li>
             ))}
-            {done.map((item) => (
+            {doneShown.map((item) => (
               <li key={item.order_item_id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                 <div className="min-w-0">
                   <div className="font-medium text-neutral-900">{item.title ?? item.asin}</div>
