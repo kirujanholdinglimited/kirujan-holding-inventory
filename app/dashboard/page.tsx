@@ -196,7 +196,7 @@ type MonthlyPerformanceRow = {
 
 type HmrcPrototypeView = "overview" | "ct600" | "pl" | "balance_sheet";
 
-type PrototypePLCardKey = "sales" | "cogs" | "fixed_assets" | "expenses" | "final_pl";
+type PrototypePLCardKey = "sales" | "cogs" | "cogs_sold" | "fixed_assets" | "expenses" | "final_pl";
 
 type PrototypePLCardLine = {
   label: string;
@@ -2702,7 +2702,7 @@ export default function DashboardPage() {
     const purchasesCost = moneyValue(
       activePurchaseRows.reduce((sum, row) => sum + rowValueAtCost(row), 0) - supplierRefundOriginalCostTotal
     );
-    const cogs = moneyValue(openingStockCost + purchasesCost - closingStockCost);
+    const cogsSold = moneyValue(openingStockCost + purchasesCost - closingStockCost);
     const fixedAssets = activeExpenseRows
       .filter((row) => String(row.operational_category ?? "").trim().toLowerCase() === "equipment")
       .reduce((sum, row) => sum + toNumber(row.amount), 0);
@@ -2735,7 +2735,7 @@ export default function DashboardPage() {
       loanInterestCost +
       otherOperatingCost +
       supplierRefundLossTotal;
-    const grossProfit = sales - cogs;
+    const grossProfit = sales - cogsSold;
     const finalProfit = grossProfit - operatingCost;
 
     return {
@@ -2753,8 +2753,8 @@ export default function DashboardPage() {
       cogs: {
         key: "cogs",
         title: "Cost of Goods",
-        value: cogs,
-        sub: "Opening stock + purchases - closing stock",
+        value: purchasesCost,
+        sub: "Everything bought in selected tax year",
         lines: [
           { label: "Item cost total", value: itemCostTotal, negative: true },
           { label: "VAT total", value: vatTotal, negative: true },
@@ -2762,12 +2762,22 @@ export default function DashboardPage() {
           { label: "Discounts taken off", value: purchaseDiscountTotal },
           { label: "Items purchased in selected tax year", value: activePurchaseRows.length, isCount: true },
           { label: "Confirmed refunded items removed", value: supplierRefundOriginalCostTotal },
-          { label: "Total purchases", value: purchasesCost, negative: true },
-          { label: "Add opening stock", value: openingStockCost, negative: true },
-          { label: "Take off closing stock (not sold yet)", value: closingStockCost },
-          { label: "Total cost of goods", value: cogs, negative: true },
+          { label: "Total cost of goods", value: purchasesCost, negative: true },
         ],
-        footer: "Cost of Goods = opening stock + purchases - closing stock, so an item only counts once it is sold or written off.",
+        footer: "Cost of Goods = everything bought in the selected range (item cost + VAT + inbound shipping - discounts). Profit uses Cost of Goods Sold instead.",
+      },
+      cogs_sold: {
+        key: "cogs_sold",
+        title: "Cost of Goods Sold",
+        value: cogsSold,
+        sub: "Opening stock + bought - unsold stock",
+        lines: [
+          { label: "Stock at the start", value: openingStockCost, negative: true },
+          { label: "Add stock bought", value: purchasesCost, negative: true },
+          { label: "Take off stock not sold yet", value: closingStockCost },
+          { label: "Total cost of goods sold", value: cogsSold, negative: true },
+        ],
+        footer: "An item's cost only counts once it is sold or written off. This is the figure profit and tax use.",
       },
       fixed_assets: {
         key: "fixed_assets",
@@ -2825,12 +2835,12 @@ export default function DashboardPage() {
         sub: "Sales - COG - business running expenses",
         lines: [
           { label: "Sales", value: sales },
-          { label: "Cost of goods", value: cogs, negative: true },
+          { label: "Cost of goods sold", value: cogsSold, negative: true },
           { label: "Gross profit", value: grossProfit },
           { label: "Business running expenses", value: operatingCost, negative: true },
           { label: "Net profit / loss", value: finalProfit },
         ],
-        footer: "Net profit / loss = Sales - Cost of goods - Business running expenses.",
+        footer: "Net profit / loss = Sales - Cost of goods sold - Business running expenses.",
       },
     };
   }, [activeExpenseRows, activeFinanceRows, activeShipmentRows, activeSoldRows, activeWriteOffFeeRows, activePurchaseRows, activeReturnFeeRows, activeFbmShippingFeeRows, activeSupplierRefundRows, prototypeExpenseBreakdown, prototypeFixedAssetBreakdown, purchaseRows, rangeBounds, range, fyLabel, prevFyLabel, prevFyBounds, filedClosingStocks]);
@@ -2839,6 +2849,7 @@ export default function DashboardPage() {
     () => [
       prototypePlCards.sales,
       prototypePlCards.cogs,
+      prototypePlCards.cogs_sold,
       prototypePlCards.fixed_assets,
       prototypePlCards.expenses,
       prototypePlCards.final_pl,
@@ -4601,7 +4612,7 @@ const exportSystemKpiHistoryPdf = () => {
     const netFinance = moneyValue(financeIn - financeOut);
 
     const sales = prototypePlCards.sales.value;
-    const cogs = prototypePlCards.cogs.value;
+    const cogs = prototypePlCards.cogs_sold.value;
     const runningExpenses = prototypePlCards.expenses.value;
     const fixedAssets = prototypePlCards.fixed_assets.value;
 
@@ -4635,7 +4646,7 @@ const exportSystemKpiHistoryPdf = () => {
 
   const prototypeProfitTaxSummary = useMemo(() => {
     const sales = prototypePlCards.sales.value;
-    const cogs = prototypePlCards.cogs.value;
+    const cogs = prototypePlCards.cogs_sold.value;
     const fixedAssets = prototypePlCards.fixed_assets.value;
     const runningExpenses = prototypePlCards.expenses.value;
 
@@ -5013,6 +5024,7 @@ const exportSystemKpiHistoryPdf = () => {
       buildTable("Summary", ["Line", "Amount"], [
         ["Sales", money(prototypePlCards.sales.value)],
         ["Cost of Goods", money(prototypePlCards.cogs.value)],
+        ["Cost of Goods Sold", money(prototypePlCards.cogs_sold.value)],
         ["Gross Profit", money(prototypeProfitTaxSummary.grossProfit)],
         ["Fixed Assets", money(prototypePlCards.fixed_assets.value)],
         ["Business Running Expenses", money(prototypePlCards.expenses.value)],
@@ -5020,6 +5032,7 @@ const exportSystemKpiHistoryPdf = () => {
       ]),
       buildTable("Sales Breakdown", ["Line", "Amount"], prototypePlCards.sales.lines.map((row) => [row.label, money(row.value)])),
       buildTable("Cost of Goods Breakdown", ["Line", "Amount"], prototypePlCards.cogs.lines.map((row) => [row.label, money(row.value)])),
+      buildTable("Cost of Goods Sold Breakdown", ["Line", "Amount"], prototypePlCards.cogs_sold.lines.map((row) => [row.label, money(row.value)])),
       buildTable("Fixed Assets Breakdown", ["Line", "Amount"], prototypePlCards.fixed_assets.lines.map((row) => [row.label, money(row.value)])),
       buildTable("Business Running Expenses Breakdown", ["Line", "Amount"], prototypePlCards.expenses.lines.map((row) => [row.label, money(row.value)])),
       buildTable("Final P&L Breakdown", ["Line", "Amount"], prototypePlCards.final_pl.lines.map((row) => [row.label, money(row.value)])),
@@ -5040,7 +5053,7 @@ const exportSystemKpiHistoryPdf = () => {
         ["Finance In", money(prototypeFinanceSummary.financeIn)],
         ["Finance Out", `(${money(prototypeFinanceSummary.financeOut)})`],
         ["Sales", money(prototypePlCards.sales.value)],
-        ["Cost of Goods", `(${money(prototypePlCards.cogs.value)})`],
+        ["Cost of Goods Sold", `(${money(prototypePlCards.cogs_sold.value)})`],
         ["Business Running Expenses", `(${money(prototypePlCards.expenses.value)})`],
         ["Fixed Assets", `(${money(prototypePlCards.fixed_assets.value)})`],
         ["Closing Balance", money(prototypeFinanceSummary.closingBalance)],
@@ -5052,7 +5065,7 @@ const exportSystemKpiHistoryPdf = () => {
       ]),
       buildTable("Gross Profit Breakdown", ["Line", "Amount"], [
         ["Sales", money(prototypePlCards.sales.value)],
-        ["Cost of Goods", `(${money(prototypePlCards.cogs.value)})`],
+        ["Cost of Goods Sold", `(${money(prototypePlCards.cogs_sold.value)})`],
         ["Gross Profit", money(prototypeProfitTaxSummary.grossProfit)],
       ]),
       buildTable("Net Profit Before Tax Breakdown", ["Line", "Amount"], [
@@ -5436,7 +5449,7 @@ const exportSystemKpiHistoryPdf = () => {
           ["Finance In", <span key="rb-fin-in" className="font-semibold">{money(prototypeFinanceSummary.financeIn)}</span>],
           ["Finance Out", <span key="rb-fin-out" className="font-semibold">({money(prototypeFinanceSummary.financeOut)})</span>],
           ["Sales", <span key="rb-sales" className="font-semibold">{money(prototypePlCards.sales.value)}</span>],
-          ["Cost of Goods", <span key="rb-cogs" className="font-semibold">({money(prototypePlCards.cogs.value)})</span>],
+          ["Cost of Goods Sold", <span key="rb-cogs" className="font-semibold">({money(prototypePlCards.cogs_sold.value)})</span>],
           ["Business Running Expenses", <span key="rb-exp" className="font-semibold">({money(prototypePlCards.expenses.value)})</span>],
           ["Fixed Assets", <span key="rb-fa" className="font-semibold">({money(prototypePlCards.fixed_assets.value)})</span>],
           ["Running Balance", <span key="rb-total" className="font-semibold">{money(prototypeFinanceSummary.runningBalanceValue)}</span>],
@@ -5459,7 +5472,7 @@ const exportSystemKpiHistoryPdf = () => {
         headers: ["Line", "Amount"],
         rows: [
           ["Sales", <span key="gp-sales" className="font-semibold">{money(prototypePlCards.sales.value)}</span>],
-          ["Cost of Goods", <span key="gp-cogs" className="font-semibold">({money(prototypePlCards.cogs.value)})</span>],
+          ["Cost of Goods Sold", <span key="gp-cogs" className="font-semibold">({money(prototypePlCards.cogs_sold.value)})</span>],
           ["Gross Profit", <span key="gp-total" className="font-semibold">{money(prototypeProfitTaxSummary.grossProfit)}</span>],
         ],
       },
@@ -5626,6 +5639,7 @@ const exportSystemKpiHistoryPdf = () => {
         buildTable("Overview Summary", ["Line", "Value"], [
           ["Sales", money(prototypePlCards.sales.value)],
           ["Cost of Goods", money(prototypePlCards.cogs.value)],
+          ["Cost of Goods Sold", money(prototypePlCards.cogs_sold.value)],
           ["Fixed Assets", money(prototypePlCards.fixed_assets.value)],
           ["Business Running Expenses", money(prototypePlCards.expenses.value)],
           ["Final P&L", money(prototypePlCards.final_pl.value)],
@@ -5638,6 +5652,7 @@ const exportSystemKpiHistoryPdf = () => {
         ]),
         buildTable("Sales Breakdown", ["Line", "Value"], prototypePlCards.sales.lines.map((row) => [row.label, money(row.value)])),
         buildTable("Cost of Goods Breakdown", ["Line", "Value"], prototypePlCards.cogs.lines.map((row) => [row.label, money(row.value)])),
+        buildTable("Cost of Goods Sold Breakdown", ["Line", "Value"], prototypePlCards.cogs_sold.lines.map((row) => [row.label, money(row.value)])),
         buildTable("Fixed Assets Breakdown", ["Line", "Value"], prototypePlCards.fixed_assets.lines.map((row) => [row.label, money(row.value)])),
         buildTable("Business Running Expenses Breakdown", ["Line", "Value"], prototypePlCards.expenses.lines.map((row) => [row.label, money(row.value)])),
         buildTable("Final P&L Breakdown", ["Line", "Value"], prototypePlCards.final_pl.lines.map((row) => [row.label, money(row.value)])),
@@ -5658,7 +5673,7 @@ const exportSystemKpiHistoryPdf = () => {
           ["Finance In", money(prototypeFinanceSummary.financeIn)],
           ["Finance Out", `(${money(prototypeFinanceSummary.financeOut)})`],
           ["Sales", money(prototypePlCards.sales.value)],
-          ["Cost of Goods", `(${money(prototypePlCards.cogs.value)})`],
+          ["Cost of Goods Sold", `(${money(prototypePlCards.cogs_sold.value)})`],
           ["Business Running Expenses", `(${money(prototypePlCards.expenses.value)})`],
           ["Fixed Assets", `(${money(prototypePlCards.fixed_assets.value)})`],
           ["Closing Balance", money(prototypeFinanceSummary.closingBalance)],
@@ -5670,7 +5685,7 @@ const exportSystemKpiHistoryPdf = () => {
         ]),
         buildTable("Gross Profit Breakdown", ["Line", "Value"], [
           ["Sales", money(prototypePlCards.sales.value)],
-          ["Cost of Goods", `(${money(prototypePlCards.cogs.value)})`],
+          ["Cost of Goods Sold", `(${money(prototypePlCards.cogs_sold.value)})`],
           ["Gross Profit", money(prototypeProfitTaxSummary.grossProfit)],
         ]),
         buildTable("Net Profit Before Tax Breakdown", ["Line", "Value"], [
@@ -5727,6 +5742,7 @@ const exportSystemKpiHistoryPdf = () => {
         buildTable("P&L Summary", ["Line", "Value"], [
           ["Sales", money(prototypePlCards.sales.value)],
           ["Cost of Goods", money(prototypePlCards.cogs.value)],
+          ["Cost of Goods Sold", money(prototypePlCards.cogs_sold.value)],
           ["Gross Profit", money(prototypeProfitTaxSummary.grossProfit)],
           ["Fixed Assets", money(prototypePlCards.fixed_assets.value)],
           ["Business Running Expenses", money(prototypePlCards.expenses.value)],
@@ -5734,6 +5750,7 @@ const exportSystemKpiHistoryPdf = () => {
         ]),
         buildTable("Sales Breakdown", ["Line", "Value"], prototypePlCards.sales.lines.map((row) => [row.label, money(row.value)])),
         buildTable("COGS Breakdown", ["Line", "Value"], prototypePlCards.cogs.lines.map((row) => [row.label, money(row.value)])),
+        buildTable("Cost of Goods Sold Breakdown", ["Line", "Value"], prototypePlCards.cogs_sold.lines.map((row) => [row.label, money(row.value)])),
         buildTable("Fixed Assets Breakdown", ["Line", "Value"], prototypePlCards.fixed_assets.lines.map((row) => [row.label, money(row.value)])),
         buildTable("Expenses Breakdown", ["Line", "Value"], prototypePlCards.expenses.lines.map((row) => [row.label, money(row.value)])),
         buildTable("Final P&L Breakdown", ["Line", "Value"], prototypePlCards.final_pl.lines.map((row) => [row.label, money(row.value)])),
@@ -5973,6 +5990,7 @@ const exportSystemKpiHistoryPdf = () => {
         ...common,
         ["Overview", "Summary", "Sales", money(prototypePlCards.sales.value)],
         ["Overview", "Summary", "Cost of Goods", money(prototypePlCards.cogs.value)],
+        ["Overview", "Summary", "Cost of Goods Sold", money(prototypePlCards.cogs_sold.value)],
         ["Overview", "Summary", "Fixed Assets", money(prototypePlCards.fixed_assets.value)],
         ["Overview", "Summary", "Business Running Expenses", money(prototypePlCards.expenses.value)],
         ["Overview", "Summary", "Final P&L", money(prototypePlCards.final_pl.value)],
@@ -5984,6 +6002,7 @@ const exportSystemKpiHistoryPdf = () => {
         ["Overview", "Tax", "Est Tax", money(prototypeProfitTaxSummary.estimatedTax)],
         ...prototypePlCards.sales.lines.map((row) => ["Overview", "Sales Breakdown", row.label, money(row.value)] as [string, string, string, string]),
         ...prototypePlCards.cogs.lines.map((row) => ["Overview", "COGS Breakdown", row.label, money(row.value)] as [string, string, string, string]),
+        ...prototypePlCards.cogs_sold.lines.map((row) => ["Overview", "Cost of Goods Sold Breakdown", row.label, money(row.value)] as [string, string, string, string]),
         ...prototypePlCards.fixed_assets.lines.map((row) => ["Overview", "Fixed Assets Breakdown", row.label, money(row.value)] as [string, string, string, string]),
         ...prototypePlCards.expenses.lines.map((row) => ["Overview", "Expenses Breakdown", row.label, money(row.value)] as [string, string, string, string]),
         ...prototypePlCards.final_pl.lines.map((row) => ["Overview", "Final P&L Breakdown", row.label, money(row.value)] as [string, string, string, string]),
@@ -6021,12 +6040,14 @@ const exportSystemKpiHistoryPdf = () => {
         ...common,
         ["P&L", "Summary", "Sales", money(prototypePlCards.sales.value)],
         ["P&L", "Summary", "Cost of Goods", money(prototypePlCards.cogs.value)],
+        ["P&L", "Summary", "Cost of Goods Sold", money(prototypePlCards.cogs_sold.value)],
         ["P&L", "Summary", "Gross Profit", money(prototypeProfitTaxSummary.grossProfit)],
         ["P&L", "Summary", "Fixed Assets", money(prototypePlCards.fixed_assets.value)],
         ["P&L", "Summary", "Business Running Expenses", money(prototypePlCards.expenses.value)],
         ["P&L", "Summary", "Net Profit / Loss", money(prototypePlCards.final_pl.value)],
         ...prototypePlCards.sales.lines.map((row) => ["P&L", "Sales Breakdown", row.label, money(row.value)] as [string, string, string, string]),
         ...prototypePlCards.cogs.lines.map((row) => ["P&L", "COGS Breakdown", row.label, money(row.value)] as [string, string, string, string]),
+        ...prototypePlCards.cogs_sold.lines.map((row) => ["P&L", "Cost of Goods Sold Breakdown", row.label, money(row.value)] as [string, string, string, string]),
         ...prototypePlCards.fixed_assets.lines.map((row) => ["P&L", "Fixed Assets Breakdown", row.label, money(row.value)] as [string, string, string, string]),
         ...prototypePlCards.expenses.lines.map((row) => ["P&L", "Expenses Breakdown", row.label, money(row.value)] as [string, string, string, string]),
         ...prototypePlCards.final_pl.lines.map((row) => ["P&L", "Final P&L Breakdown", row.label, money(row.value)] as [string, string, string, string]),
@@ -6928,7 +6949,7 @@ const exportSystemKpiHistoryPdf = () => {
                   {hmrcPrototypeView === "overview" ? (
                     <div className="space-y-4">
                       <div className="text-sm font-semibold text-neutral-900">Overview</div>
-                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {prototypePlCardList.map((card) => (
                           <HmrcCard
                             key={`overview-${card.key}`}
@@ -6940,7 +6961,7 @@ const exportSystemKpiHistoryPdf = () => {
                         ))}
                       </div>
                       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                        <HmrcCard title="Gross Profit" value={money(prototypeProfitTaxSummary.grossProfit)} sub="Sales - Cost of Goods" onClick={() => setHmrcDetailKey("prototype_gross_profit")} />
+                        <HmrcCard title="Gross Profit" value={money(prototypeProfitTaxSummary.grossProfit)} sub="Sales - Cost of Goods Sold" onClick={() => setHmrcDetailKey("prototype_gross_profit")} />
                         <HmrcCard title="Net Profit Before Tax" value={money(prototypeProfitTaxSummary.netProfitBeforeTax)} sub="Gross Profit - Business Running Expenses" onClick={() => setHmrcDetailKey("prototype_net_profit_before_tax")} />
                         <HmrcCard title="Taxable Profit" value={money(prototypeProfitTaxSummary.taxableProfit)} sub="Net Profit Before Tax - Fixed Assets" onClick={() => setHmrcDetailKey("prototype_taxable_profit")} />
                         <HmrcCard title="Est Tax" value={money(prototypeProfitTaxSummary.estimatedTax)} sub="Taxable Profit × 19%" onClick={() => setHmrcDetailKey("prototype_est_tax")} />
@@ -6975,7 +6996,7 @@ const exportSystemKpiHistoryPdf = () => {
                         <div>
                           <div className="text-sm font-semibold text-neutral-900">P&amp;L View</div>
                           <div className="mt-1 text-xs text-neutral-600">
-                            Sales is hard-wired to sold price per item. COG is opening stock + purchases (item cost + VAT + shipping to receive the item) - closing stock. Equipment goes under Fixed Assets. Amazon fee, miscellaneous product cost, shipping, shipping tax, customer return fee, FBM shipping fee, and all non-Equipment expense categories sit under Business Running Expenses.
+                            Sales is hard-wired to sold price per item. Cost of Goods is everything bought (item cost + VAT + shipping to receive the item). Cost of Goods Sold is opening stock + bought - unsold stock, and is what profit uses. Equipment goes under Fixed Assets. Amazon fee, miscellaneous product cost, shipping, shipping tax, customer return fee, FBM shipping fee, and all non-Equipment expense categories sit under Business Running Expenses.
                           </div>
                         </div>
                         <button
@@ -6987,7 +7008,7 @@ const exportSystemKpiHistoryPdf = () => {
                         </button>
                       </div>
 
-                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {prototypePlCardList.map((card) => (
                           <HmrcCard
                             key={`pl-${card.key}`}
@@ -7009,7 +7030,7 @@ const exportSystemKpiHistoryPdf = () => {
                         <HmrcCard title="Running Balance" value={money(prototypeFinanceSummary.runningBalanceValue)} sub="Opening balance + full written formula" onClick={() => setHmrcDetailKey("prototype_running_balance")} />
                       </div>
                       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                        <HmrcCard title="Gross Profit" value={money(prototypeProfitTaxSummary.grossProfit)} sub="Sales - Cost of Goods" onClick={() => setHmrcDetailKey("prototype_gross_profit")} />
+                        <HmrcCard title="Gross Profit" value={money(prototypeProfitTaxSummary.grossProfit)} sub="Sales - Cost of Goods Sold" onClick={() => setHmrcDetailKey("prototype_gross_profit")} />
                         <HmrcCard title="Net Profit Before Tax" value={money(prototypeProfitTaxSummary.netProfitBeforeTax)} sub="Gross Profit - Business Running Expenses" onClick={() => setHmrcDetailKey("prototype_net_profit_before_tax")} />
                         <HmrcCard title="Taxable Profit" value={money(prototypeProfitTaxSummary.taxableProfit)} sub="Net Profit Before Tax - Fixed Assets" onClick={() => setHmrcDetailKey("prototype_taxable_profit")} />
                         <HmrcCard title="Est Tax" value={money(prototypeProfitTaxSummary.estimatedTax)} sub="Taxable Profit × 19%" onClick={() => setHmrcDetailKey("prototype_est_tax")} />
