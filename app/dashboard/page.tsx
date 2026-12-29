@@ -1969,6 +1969,7 @@ export default function DashboardPage() {
   const [financeRows, setFinanceRows] = useState<FinanceEntryRow[]>([]);
   const [filedClosingBalances, setFiledClosingBalances] = useState<Record<string, number>>({});
   const [filedClosingStocks, setFiledClosingStocks] = useState<Record<string, number>>({});
+  const [savedLosses, setSavedLosses] = useState({ fy: "", broughtForward: 0, use: true });
 
   const [stock, setStock] = useState(() => ({
     inbound: { units: 0, value: 0, hint: "On the way to Amazon" },
@@ -2468,6 +2469,19 @@ export default function DashboardPage() {
 
   const fyLabel = isValidTaxYearLabel(selectedFyLabel) ? selectedFyLabel : currentFyLabel;
   const fyBounds = useMemo(() => getFyBounds(fyLabel), [fyLabel]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase.rpc("dashboard_saved_losses", { p_fy_label: fyLabel });
+      if (cancelled) return;
+      const row = ((data ?? []) as { brought_forward: number; use_saved_losses: boolean }[])[0];
+      setSavedLosses({ fy: fyLabel, broughtForward: toNumber(row?.brought_forward), use: row?.use_saved_losses ?? true });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [fyLabel, dashboardAggregatesTick]);
   const prevFyLabel = useMemo(() => {
     const [startYear] = fyLabel.split("-").map(Number);
     return Number.isFinite(startYear) ? `${startYear - 1}-${startYear}` : getCurrentFyLabel();
@@ -4653,15 +4667,30 @@ const exportSystemKpiHistoryPdf = () => {
     const grossProfit = sales - cogs;
     const netProfitBeforeTax = grossProfit - runningExpenses;
     const taxableProfit = netProfitBeforeTax - fixedAssets;
-    const estimatedTax = taxableProfit > 0 ? taxableProfit * 0.19 : 0;
+    // Saved losses belong to a whole tax year, so part-year views leave them out.
+    const lossBroughtForward = range === "FY" && savedLosses.fy === fyLabel ? savedLosses.broughtForward : 0;
+    const lossUsed = savedLosses.use ? Math.min(lossBroughtForward, Math.max(0, taxableProfit)) : 0;
+    const lossSaved =
+      range === "FY" ? moneyValue(lossBroughtForward - lossUsed + Math.max(0, -taxableProfit)) : 0;
+    const estimatedTax = Math.max(0, taxableProfit - lossUsed) * 0.19;
+    const estimatedTaxSub =
+      lossUsed > 0
+        ? `After using ${money(lossUsed)} of saved losses${lossSaved > 0 ? `, ${money(lossSaved)} left` : ""}`
+        : lossSaved > 0
+          ? `${money(lossSaved)} of losses saved for later`
+          : "Taxable Profit × 19%";
 
     return {
       grossProfit,
       netProfitBeforeTax,
       taxableProfit,
+      lossBroughtForward,
+      lossUsed,
+      lossSaved,
       estimatedTax,
+      estimatedTaxSub,
     };
-  }, [prototypePlCards]);
+  }, [prototypePlCards, savedLosses, range, fyLabel]);
 
   const bankReconciliation = useMemo(
     () => ({ expectedClosing: runningBalance, difference: 0 }),
@@ -5080,6 +5109,7 @@ const exportSystemKpiHistoryPdf = () => {
       ]),
       buildTable("Estimated Tax Breakdown", ["Line", "Amount"], [
         ["Taxable Profit", money(prototypeProfitTaxSummary.taxableProfit)],
+        ["Losses Used This Year", `(${money(prototypeProfitTaxSummary.lossUsed)})`],
         ["Estimated Tax Rate", "19%"],
         ["Estimated Tax", money(prototypeProfitTaxSummary.estimatedTax)],
       ]),
@@ -5502,6 +5532,9 @@ const exportSystemKpiHistoryPdf = () => {
         headers: ["Line", "Amount"],
         rows: [
           ["Taxable Profit", <span key="et-tp" className="font-semibold">{money(prototypeProfitTaxSummary.taxableProfit)}</span>],
+          ["Losses Saved From Earlier Years", <span key="et-lbf" className="font-semibold">{money(prototypeProfitTaxSummary.lossBroughtForward)}</span>],
+          ["Losses Used This Year", <span key="et-lu" className="font-semibold">({money(prototypeProfitTaxSummary.lossUsed)})</span>],
+          ["Losses Saved For Later", <span key="et-ls" className="font-semibold">{money(prototypeProfitTaxSummary.lossSaved)}</span>],
           ["Estimated Tax Rate", <span key="et-rate" className="font-semibold">19%</span>],
           ["Estimated Tax", <span key="et-total" className="font-semibold">{money(prototypeProfitTaxSummary.estimatedTax)}</span>],
         ],
@@ -5700,6 +5733,7 @@ const exportSystemKpiHistoryPdf = () => {
         ]),
         buildTable("Estimated Tax Breakdown", ["Line", "Value"], [
           ["Taxable Profit", money(prototypeProfitTaxSummary.taxableProfit)],
+          ["Losses Used This Year", `(${money(prototypeProfitTaxSummary.lossUsed)})`],
           ["Estimated Tax Rate", "19%"],
           ["Estimated Tax", money(prototypeProfitTaxSummary.estimatedTax)],
         ]),
@@ -6965,7 +6999,7 @@ const exportSystemKpiHistoryPdf = () => {
                         <HmrcCard title="Gross Profit" value={money(prototypeProfitTaxSummary.grossProfit)} sub="Sales - Cost of Goods Sold" onClick={() => setHmrcDetailKey("prototype_gross_profit")} />
                         <HmrcCard title="Net Profit Before Tax" value={money(prototypeProfitTaxSummary.netProfitBeforeTax)} sub="Gross Profit - Business Running Expenses" onClick={() => setHmrcDetailKey("prototype_net_profit_before_tax")} />
                         <HmrcCard title="Taxable Profit" value={money(prototypeProfitTaxSummary.taxableProfit)} sub="Net Profit Before Tax - Fixed Assets" onClick={() => setHmrcDetailKey("prototype_taxable_profit")} />
-                        <HmrcCard title="Est Tax" value={money(prototypeProfitTaxSummary.estimatedTax)} sub="Taxable Profit × 19%" onClick={() => setHmrcDetailKey("prototype_est_tax")} />
+                        <HmrcCard title="Est Tax" value={money(prototypeProfitTaxSummary.estimatedTax)} sub={prototypeProfitTaxSummary.estimatedTaxSub} onClick={() => setHmrcDetailKey("prototype_est_tax")} />
                       </div>
                       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                         <HmrcCard title="Finance In" value={money(prototypeFinanceSummary.financeIn)} sub="Total money in from finance page" onClick={() => setHmrcDetailKey("funding_in")} />
@@ -7035,7 +7069,7 @@ const exportSystemKpiHistoryPdf = () => {
                         <HmrcCard title="Gross Profit" value={money(prototypeProfitTaxSummary.grossProfit)} sub="Sales - Cost of Goods Sold" onClick={() => setHmrcDetailKey("prototype_gross_profit")} />
                         <HmrcCard title="Net Profit Before Tax" value={money(prototypeProfitTaxSummary.netProfitBeforeTax)} sub="Gross Profit - Business Running Expenses" onClick={() => setHmrcDetailKey("prototype_net_profit_before_tax")} />
                         <HmrcCard title="Taxable Profit" value={money(prototypeProfitTaxSummary.taxableProfit)} sub="Net Profit Before Tax - Fixed Assets" onClick={() => setHmrcDetailKey("prototype_taxable_profit")} />
-                        <HmrcCard title="Est Tax" value={money(prototypeProfitTaxSummary.estimatedTax)} sub="Taxable Profit × 19%" onClick={() => setHmrcDetailKey("prototype_est_tax")} />
+                        <HmrcCard title="Est Tax" value={money(prototypeProfitTaxSummary.estimatedTax)} sub={prototypeProfitTaxSummary.estimatedTaxSub} onClick={() => setHmrcDetailKey("prototype_est_tax")} />
                       </div>
                     </div>
                   ) : null}
