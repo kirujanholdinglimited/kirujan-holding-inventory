@@ -1968,6 +1968,7 @@ export default function DashboardPage() {
   const [financeErr, setFinanceErr] = useState<string | null>(null);
   const [financeRows, setFinanceRows] = useState<FinanceEntryRow[]>([]);
   const [filedClosingBalances, setFiledClosingBalances] = useState<Record<string, number>>({});
+  const [filedClosingStocks, setFiledClosingStocks] = useState<Record<string, number>>({});
 
   const [stock, setStock] = useState(() => ({
     inbound: { units: 0, value: 0, hint: "On the way to Amazon" },
@@ -2406,9 +2407,16 @@ export default function DashboardPage() {
       setFinanceRows(finance);
 
       // Year-end balances from accounts already filed. These beat anything worked out from part-entered years.
-      const filed = await supabase.from("filed_accounts").select("tax_year,closing_balance");
+      const filed = await supabase.from("filed_accounts").select("tax_year,closing_balance,closing_stock");
       setFiledClosingBalances(
         Object.fromEntries((filed.data ?? []).map((row) => [String(row.tax_year), Number(row.closing_balance)]))
+      );
+      setFiledClosingStocks(
+        Object.fromEntries(
+          (filed.data ?? [])
+            .filter((row) => row.closing_stock != null)
+            .map((row) => [String(row.tax_year), Number(row.closing_stock)])
+        )
       );
 
       setDashboardTargets(null);
@@ -3038,8 +3046,8 @@ export default function DashboardPage() {
   );
 
   const openingStock = useMemo(
-    () => stockValueAtDate(purchaseRows, prevFyBounds.end),
-    [prevFyBounds.end, purchaseRows]
+    () => filedClosingStocks[prevFyLabel] ?? stockValueAtDate(purchaseRows, prevFyBounds.end),
+    [filedClosingStocks, prevFyBounds.end, prevFyLabel, purchaseRows]
   );
   const turnover = useMemo(
     () => activeSoldRows.reduce((sum, row) => sum + rowTurnover(row), 0),
@@ -3067,8 +3075,8 @@ export default function DashboardPage() {
   );
 
   const closingStock = useMemo(
-    () => stockValueAtDate(purchaseRows, fyBounds.end),
-    [fyBounds.end, purchaseRows]
+    () => filedClosingStocks[fyLabel] ?? stockValueAtDate(purchaseRows, fyBounds.end),
+    [filedClosingStocks, fyBounds.end, fyLabel, purchaseRows]
   );
   const cogs = stockPurchases;
   const grossProfit = turnover - cogs;
@@ -4382,6 +4390,7 @@ const exportSystemKpiHistoryPdf = () => {
       : currentStartYear;
 
     let openingBalance = 0;
+    let openingStockValue = 0;
     const byYear = new Map<string, { openingBalance: number; closingBalance: number; periodMovement: number }>();
 
     for (let startYear = minStartYear; startYear <= currentStartYear; startYear++) {
@@ -4502,16 +4511,22 @@ const exportSystemKpiHistoryPdf = () => {
       );
 
       const cleanOpeningBalance = moneyValue(openingBalance);
-      const periodMovement = moneyValue(financeIn - financeOut + sales - cogs - runningExpenses - fixedAssets);
+      // Purchases are taken off in full above, so stock still held is added back through the change in stock.
+      const closingStockValue = filedClosingStocks[label] ?? stockValueAtDate(purchaseRows, bounds.end);
+      const stockChange = closingStockValue - openingStockValue;
+      const periodMovement = moneyValue(
+        financeIn - financeOut + sales - cogs + stockChange - runningExpenses - fixedAssets
+      );
       const filedClosingBalance = filedClosingBalances[label];
       const closingBalance = moneyValue(filedClosingBalance ?? cleanOpeningBalance + periodMovement);
 
       byYear.set(label, { openingBalance: cleanOpeningBalance, closingBalance, periodMovement });
       openingBalance = closingBalance;
+      openingStockValue = closingStockValue;
     }
 
     return byYear;
-  }, [allExpenseRows, filedClosingBalances, financeRows, fyLabel, purchaseRows, shipmentRows]);
+  }, [allExpenseRows, filedClosingBalances, filedClosingStocks, financeRows, fyLabel, purchaseRows, shipmentRows]);
 
   const prevFyDisplayedClosingBalance = useMemo(
     () => prototypeBalanceByYear.get(prevFyLabel)?.closingBalance ?? 0,
@@ -4579,7 +4594,10 @@ const exportSystemKpiHistoryPdf = () => {
     const fixedAssets = prototypePlCards.fixed_assets.value;
 
     const openingBalance = moneyValue(prevFyDisplayedClosingBalance);
-    const periodMovement = moneyValue(financeIn - financeOut + sales - cogs - runningExpenses - fixedAssets);
+    const stockChange = range === "FY" ? moneyValue(closingStock - openingStock) : 0;
+    const periodMovement = moneyValue(
+      financeIn - financeOut + sales - cogs + stockChange - runningExpenses - fixedAssets
+    );
     const netProfit = moneyValue(sales - cogs - runningExpenses);
     const runningBalanceValue = moneyValue(openingBalance + periodMovement);
     const filedClosingBalance = range === "FY" ? filedClosingBalances[fyLabel] : undefined;
@@ -4591,6 +4609,7 @@ const exportSystemKpiHistoryPdf = () => {
       netFinance,
       netProfit,
       openingBalance,
+      stockChange,
       periodMovement,
       runningBalanceValue,
       closingBalance,
@@ -4601,6 +4620,8 @@ const exportSystemKpiHistoryPdf = () => {
     fundingOutSummary.total,
     prototypePlCards,
     filedClosingBalances,
+    closingStock,
+    openingStock,
     fyLabel,
     range,
     prevFyDisplayedClosingBalance,
@@ -5410,6 +5431,7 @@ const exportSystemKpiHistoryPdf = () => {
           ["Finance Out", <span key="rb-fin-out" className="font-semibold">({money(prototypeFinanceSummary.financeOut)})</span>],
           ["Sales", <span key="rb-sales" className="font-semibold">{money(prototypePlCards.sales.value)}</span>],
           ["Cost of Goods", <span key="rb-cogs" className="font-semibold">({money(prototypePlCards.cogs.value)})</span>],
+          ["Change in Stock (closing - opening)", <span key="rb-stock" className="font-semibold">{money(prototypeFinanceSummary.stockChange)}</span>],
           ["Business Running Expenses", <span key="rb-exp" className="font-semibold">({money(prototypePlCards.expenses.value)})</span>],
           ["Fixed Assets", <span key="rb-fa" className="font-semibold">({money(prototypePlCards.fixed_assets.value)})</span>],
           ["Running Balance", <span key="rb-total" className="font-semibold">{money(prototypeFinanceSummary.runningBalanceValue)}</span>],
