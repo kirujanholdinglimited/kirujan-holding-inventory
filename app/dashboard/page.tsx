@@ -4671,7 +4671,7 @@ const exportSystemKpiHistoryPdf = () => {
     const lossBroughtForward = range === "FY" && savedLosses.fy === fyLabel ? savedLosses.broughtForward : 0;
     const lossUsed = savedLosses.use ? Math.min(lossBroughtForward, Math.max(0, taxableProfit)) : 0;
     const lossSaved =
-      range === "FY" ? moneyValue(lossBroughtForward - lossUsed + Math.max(0, -taxableProfit)) : 0;
+      range === "FY" && filedClosingBalances[fyLabel] === undefined ? moneyValue(lossBroughtForward - lossUsed + Math.max(0, -taxableProfit)) : 0;
     const estimatedTax = Math.max(0, taxableProfit - lossUsed) * 0.19;
     const estimatedTaxSub =
       lossUsed > 0
@@ -4690,7 +4690,7 @@ const exportSystemKpiHistoryPdf = () => {
       estimatedTax,
       estimatedTaxSub,
     };
-  }, [prototypePlCards, savedLosses, range, fyLabel]);
+  }, [prototypePlCards, savedLosses, filedClosingBalances, range, fyLabel]);
 
   const bankReconciliation = useMemo(
     () => ({ expectedClosing: runningBalance, difference: 0 }),
