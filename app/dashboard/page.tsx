@@ -2690,9 +2690,19 @@ export default function DashboardPage() {
       (sum, row) => sum + rowSupplierRefundLoss(row),
       0
     );
-    const cogs = moneyValue(
+    // Only the cost of what left stock counts: opening stock + purchases - closing stock.
+    const openingStockCost = moneyValue(
+      range === "FY"
+        ? filedClosingStocks[prevFyLabel] ?? stockValueAtDate(purchaseRows, prevFyBounds.end)
+        : stockValueAtDate(purchaseRows, new Date(rangeBounds.start.getTime() - 1))
+    );
+    const closingStockCost = moneyValue(
+      (range === "FY" ? filedClosingStocks[fyLabel] : undefined) ?? stockValueAtDate(purchaseRows, rangeBounds.end)
+    );
+    const purchasesCost = moneyValue(
       activePurchaseRows.reduce((sum, row) => sum + rowValueAtCost(row), 0) - supplierRefundOriginalCostTotal
     );
+    const cogs = moneyValue(openingStockCost + purchasesCost - closingStockCost);
     const fixedAssets = activeExpenseRows
       .filter((row) => String(row.operational_category ?? "").trim().toLowerCase() === "equipment")
       .reduce((sum, row) => sum + toNumber(row.amount), 0);
@@ -2744,7 +2754,7 @@ export default function DashboardPage() {
         key: "cogs",
         title: "Cost of Goods",
         value: cogs,
-        sub: "All purchases in selected tax year",
+        sub: "Opening stock + purchases - closing stock",
         lines: [
           { label: "Item cost total", value: itemCostTotal, negative: true },
           { label: "VAT total", value: vatTotal, negative: true },
@@ -2752,9 +2762,12 @@ export default function DashboardPage() {
           { label: "Discounts taken off", value: purchaseDiscountTotal },
           { label: "Items purchased in selected tax year", value: activePurchaseRows.length, isCount: true },
           { label: "Confirmed refunded items removed", value: supplierRefundOriginalCostTotal },
+          { label: "Total purchases", value: purchasesCost, negative: true },
+          { label: "Add opening stock", value: openingStockCost, negative: true },
+          { label: "Take off closing stock (not sold yet)", value: closingStockCost },
           { label: "Total cost of goods", value: cogs, negative: true },
         ],
-        footer: "Hard-wired rule: Cost of Goods = all purchases in the selected tax year (item cost + VAT + inbound shipping - discounts), regardless of status.",
+        footer: "Cost of Goods = opening stock + purchases - closing stock, so an item only counts once it is sold or written off.",
       },
       fixed_assets: {
         key: "fixed_assets",
@@ -2820,7 +2833,7 @@ export default function DashboardPage() {
         footer: "Net profit / loss = Sales - Cost of goods - Business running expenses.",
       },
     };
-  }, [activeExpenseRows, activeFinanceRows, activeShipmentRows, activeSoldRows, activeWriteOffFeeRows, activePurchaseRows, activeReturnFeeRows, activeFbmShippingFeeRows, activeSupplierRefundRows, prototypeExpenseBreakdown, prototypeFixedAssetBreakdown, purchaseRows, rangeBounds]);
+  }, [activeExpenseRows, activeFinanceRows, activeShipmentRows, activeSoldRows, activeWriteOffFeeRows, activePurchaseRows, activeReturnFeeRows, activeFbmShippingFeeRows, activeSupplierRefundRows, prototypeExpenseBreakdown, prototypeFixedAssetBreakdown, purchaseRows, rangeBounds, range, fyLabel, prevFyLabel, prevFyBounds, filedClosingStocks]);
 
   const prototypePlCardList = useMemo(
     () => [
@@ -3059,8 +3072,7 @@ export default function DashboardPage() {
       activePurchaseRows
         .filter((row) => isStockRow(row) && !isCapitalRow(row))
         .reduce(
-          (sum, row) =>
-            sum + rowItemCostTotal(row) + rowVatTotal(row) + rowInboundShippingTotal(row),
+          (sum, row) => sum + rowValueAtCost(row),
           0
         ),
     [activePurchaseRows]
@@ -3078,7 +3090,7 @@ export default function DashboardPage() {
     () => filedClosingStocks[fyLabel] ?? stockValueAtDate(purchaseRows, fyBounds.end),
     [filedClosingStocks, fyBounds.end, fyLabel, purchaseRows]
   );
-  const cogs = stockPurchases;
+  const cogs = openingStock + stockPurchases - closingStock;
   const grossProfit = turnover - cogs;
 
   const allowableExpenses = useMemo(
@@ -4594,10 +4606,7 @@ const exportSystemKpiHistoryPdf = () => {
     const fixedAssets = prototypePlCards.fixed_assets.value;
 
     const openingBalance = moneyValue(prevFyDisplayedClosingBalance);
-    const stockChange = range === "FY" ? moneyValue(closingStock - openingStock) : 0;
-    const periodMovement = moneyValue(
-      financeIn - financeOut + sales - cogs + stockChange - runningExpenses - fixedAssets
-    );
+    const periodMovement = moneyValue(financeIn - financeOut + sales - cogs - runningExpenses - fixedAssets);
     const netProfit = moneyValue(sales - cogs - runningExpenses);
     const runningBalanceValue = moneyValue(openingBalance + periodMovement);
     const filedClosingBalance = range === "FY" ? filedClosingBalances[fyLabel] : undefined;
@@ -4609,7 +4618,6 @@ const exportSystemKpiHistoryPdf = () => {
       netFinance,
       netProfit,
       openingBalance,
-      stockChange,
       periodMovement,
       runningBalanceValue,
       closingBalance,
@@ -4620,8 +4628,6 @@ const exportSystemKpiHistoryPdf = () => {
     fundingOutSummary.total,
     prototypePlCards,
     filedClosingBalances,
-    closingStock,
-    openingStock,
     fyLabel,
     range,
     prevFyDisplayedClosingBalance,
@@ -5431,7 +5437,6 @@ const exportSystemKpiHistoryPdf = () => {
           ["Finance Out", <span key="rb-fin-out" className="font-semibold">({money(prototypeFinanceSummary.financeOut)})</span>],
           ["Sales", <span key="rb-sales" className="font-semibold">{money(prototypePlCards.sales.value)}</span>],
           ["Cost of Goods", <span key="rb-cogs" className="font-semibold">({money(prototypePlCards.cogs.value)})</span>],
-          ["Change in Stock (closing - opening)", <span key="rb-stock" className="font-semibold">{money(prototypeFinanceSummary.stockChange)}</span>],
           ["Business Running Expenses", <span key="rb-exp" className="font-semibold">({money(prototypePlCards.expenses.value)})</span>],
           ["Fixed Assets", <span key="rb-fa" className="font-semibold">({money(prototypePlCards.fixed_assets.value)})</span>],
           ["Running Balance", <span key="rb-total" className="font-semibold">{money(prototypeFinanceSummary.runningBalanceValue)}</span>],
@@ -6970,7 +6975,7 @@ const exportSystemKpiHistoryPdf = () => {
                         <div>
                           <div className="text-sm font-semibold text-neutral-900">P&amp;L View</div>
                           <div className="mt-1 text-xs text-neutral-600">
-                            Sales is hard-wired to sold price per item. COG is hard-wired to item cost + VAT + shipping to receive the item. Equipment goes under Fixed Assets. Amazon fee, miscellaneous product cost, shipping, shipping tax, customer return fee, FBM shipping fee, and all non-Equipment expense categories sit under Business Running Expenses.
+                            Sales is hard-wired to sold price per item. COG is opening stock + purchases (item cost + VAT + shipping to receive the item) - closing stock. Equipment goes under Fixed Assets. Amazon fee, miscellaneous product cost, shipping, shipping tax, customer return fee, FBM shipping fee, and all non-Equipment expense categories sit under Business Running Expenses.
                           </div>
                         </div>
                         <button
@@ -7112,7 +7117,7 @@ const exportSystemKpiHistoryPdf = () => {
                         ["Opening Stock", <span key="pl-opening-stock" className="font-semibold">{money(openingStock)}</span>],
                         ["Purchases (Stock)", <span key="pl-stock-purchases" className="font-semibold">{money(stockPurchases)}</span>],
                         ["Closing Stock", <span key="pl-closing-stock" className="font-semibold">{money(closingStock)}</span>],
-                        ["stCost of Sales", <span key="pl-cogs" className="font-semibold">{money(cogs)}</span>],
+                        ["Cost of Sales", <span key="pl-cogs" className="font-semibold">{money(cogs)}</span>],
                         ["Gross Profit", <span key="pl-gp" className="font-semibold">{money(grossProfit)}</span>],
                         ["Allowable Expenses", <span key="pl-allow" className="font-semibold">{money(allowableExpenses)}</span>],
                         ["Disallowable Expenses", <span key="pl-disallow" className="font-semibold">{money(disallowableExpenses)}</span>],
