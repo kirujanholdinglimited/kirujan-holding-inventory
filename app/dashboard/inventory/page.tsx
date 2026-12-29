@@ -4661,6 +4661,9 @@ async function confirmSold() {
       const shipParts = splitMoneyEvenly(shipping || 0, q);
       const fixedDiscountParts =
         discountType === "fixed" ? splitMoneyEvenly(discountValue || 0, q) : [];
+      // Whole pennies per item, so the batch still adds up to what was paid.
+      const discountedParts = splitMoneyEvenly(Math.max(0, unitCost - (unitCost * (discountValue || 0)) / 100) * q, q);
+      const toPennies = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 
       const rowsToInsert = Array.from({ length: q }, (_, i) => ({
         item_no: nextItemNo + i,
@@ -4680,10 +4683,8 @@ async function confirmSold() {
         discount_value: discountType === "fixed" ? fixedDiscountParts[i] ?? 0 : discountValue || 0,
         total_cost:
           discountType === "percent"
-            ? Math.max(0, unitCost - (unitCost * (discountValue || 0)) / 100) +
-              (taxParts[i] ?? 0) +
-              (shipParts[i] ?? 0)
-            : Math.max(0, unitCost + (taxParts[i] ?? 0) + (shipParts[i] ?? 0) - (fixedDiscountParts[i] ?? 0)),
+            ? toPennies((discountedParts[i] ?? 0) + (taxParts[i] ?? 0) + (shipParts[i] ?? 0))
+            : toPennies(Math.max(0, unitCost + (taxParts[i] ?? 0) + (shipParts[i] ?? 0) - (fixedDiscountParts[i] ?? 0))),
         tax_year: computeUkTaxYear(pDate),
         status: initialStatus,
         write_off_reason: null,
@@ -4895,9 +4896,11 @@ async function confirmSold() {
           discount_type: eDiscountType,
           discount_value: eDiscVal || 0,
           total_cost:
-            eDiscountType === "percent"
-              ? Math.max(0, eUnit - (eUnit * (eDiscVal || 0)) / 100) * eQty + (eTax || 0) + (eShip || 0)
-              : Math.max(0, eUnit * eQty + (eTax || 0) + (eShip || 0) - (eDiscVal || 0)),
+            Math.round(
+              (eDiscountType === "percent"
+                ? Math.max(0, eUnit - (eUnit * (eDiscVal || 0)) / 100) * eQty + (eTax || 0) + (eShip || 0)
+                : Math.max(0, eUnit * eQty + (eTax || 0) + (eShip || 0) - (eDiscVal || 0))) * 100
+            ) / 100,
           tax_year: computeUkTaxYear(ePurchaseDate),
           // write_off_* is left out on purpose: items Amazon sent back keep their
           // removal fee and its date there after they go back on sale.
