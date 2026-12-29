@@ -6946,8 +6946,8 @@ const exportSystemKpiHistoryPdf = () => {
                   {hmrcPrototypeView === "overview" ? (
                     <div className="space-y-4">
                       <div className="text-sm font-semibold text-neutral-900">Overview</div>
-                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                        {prototypePlCardList.map((card) => (
+                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+                        {prototypePlCardList.filter((card) => card.key !== "final_pl").map((card) => (
                           <HmrcCard
                             key={`overview-${card.key}`}
                             title={card.title}
@@ -6957,7 +6957,8 @@ const exportSystemKpiHistoryPdf = () => {
                           />
                         ))}
                       </div>
-                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+                        <HmrcCard title={prototypePlCards.final_pl.title} value={money(prototypePlCards.final_pl.value)} sub={prototypePlCards.final_pl.sub} onClick={() => setPrototypePlDetailKey("final_pl")} />
                         <HmrcCard title="Gross Profit" value={money(prototypeProfitTaxSummary.grossProfit)} sub="Sales - Cost of Goods Sold" onClick={() => setHmrcDetailKey("prototype_gross_profit")} />
                         <HmrcCard title="Net Profit Before Tax" value={money(prototypeProfitTaxSummary.netProfitBeforeTax)} sub="Gross Profit - Business Running Expenses" onClick={() => setHmrcDetailKey("prototype_net_profit_before_tax")} />
                         <HmrcCard title="Taxable Profit" value={money(prototypeProfitTaxSummary.taxableProfit)} sub="Net Profit Before Tax - Fixed Assets" onClick={() => setHmrcDetailKey("prototype_taxable_profit")} />
@@ -7005,8 +7006,8 @@ const exportSystemKpiHistoryPdf = () => {
                         </button>
                       </div>
 
-                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                        {prototypePlCardList.map((card) => (
+                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+                        {prototypePlCardList.filter((card) => card.key !== "final_pl").map((card) => (
                           <HmrcCard
                             key={`pl-${card.key}`}
                             title={card.title}
@@ -7016,7 +7017,8 @@ const exportSystemKpiHistoryPdf = () => {
                           />
                         ))}
                       </div>
-                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-2">
+                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                        <HmrcCard title={prototypePlCards.final_pl.title} value={money(prototypePlCards.final_pl.value)} sub={prototypePlCards.final_pl.sub} onClick={() => setPrototypePlDetailKey("final_pl")} />
                         <HmrcCard title="Opening Balance" value={money(prototypeFinanceSummary.openingBalance)} sub={`${prevFyLabel} closing balance`} onClick={() => setHmrcDetailKey("prototype_opening_balance")} />
                         <HmrcCard title="Closing Balance" value={money(prototypeFinanceSummary.closingBalance)} sub="Opening balance + period movement" onClick={() => setHmrcDetailKey("prototype_closing_balance")} />
                       </div>
